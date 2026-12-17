@@ -92,7 +92,30 @@ func decide(game: CambioGame) -> Array:
 		CambioGame.Turn.PEEK_OTHER:
 			var target := _peek_target(game)
 			return ["ability_peek", target] if target != -1 else ["skip", -1]
+		CambioGame.Turn.SWAP_OWN:
+			var worst := _worst_own(game, game._givable(seat))
+			return ["ability_swap", worst] if worst != -1 and _value(game, worst) > UNKNOWN_VALUE else ["skip", -1]
+		CambioGame.Turn.SWAP_OTHER:
+			return ["ability_swap", _swap_target(game)]
 	return []
+
+
+## Lowest remembered opponent card, or a random one when nothing is known.
+func _swap_target(game: CambioGame) -> int:
+	var best := -1
+	var best_v := UNKNOWN_VALUE
+	var pool: Array = []
+	for s in game.seat_count():
+		if s == seat or not game.active[s]:
+			continue
+		for id in game._givable(s):
+			pool.append(id)
+			if memory.has(id) and _value(game, id) < best_v:
+				best = id
+				best_v = _value(game, id)
+	if best != -1:
+		return best
+	return -1 if pool.is_empty() else pool[_rng.randi_range(0, pool.size() - 1)]
 
 
 ## A card id to slam on the pile right now, or -1.
