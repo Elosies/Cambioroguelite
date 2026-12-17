@@ -26,6 +26,7 @@ var _front_mat: ShaderMaterial
 var _back_mat: ShaderMaterial
 var _display_scale := 1.0
 var _hover_on := false
+var _wiggle_lift := 0.0
 var _lit := 0.0
 var _lit_now := 0.0
 var _scale_tween: Tween
@@ -168,7 +169,7 @@ func set_highlight(color: Color) -> void:
 	if on == _hover_on:
 		return
 	_hover_on = on
-	_visual.position.y = 0.012 if on else 0.0
+	_update_lift()
 	_apply_scale()
 
 
@@ -195,6 +196,18 @@ func _set_lit_param(v: float) -> void:
 	_lit_now = v
 	_front_mat.set_shader_parameter("self_lit", v)
 	_back_mat.set_shader_parameter("self_lit", v)
+
+
+## Raises the visual straight up in table space. Face-down cards are flipped,
+## so lifting along their own Y axis would push them under the table.
+func _update_lift() -> void:
+	var lift := (0.012 if _hover_on else 0.0) + _wiggle_lift
+	_visual.position = transform.basis.inverse() * Vector3(0, lift, 0)
+
+
+func _set_wiggle_lift(v: float) -> void:
+	_wiggle_lift = v
+	_update_lift()
 
 
 func _apply_scale() -> void:
@@ -229,6 +242,7 @@ func move_to(t: Transform3D, face_up: bool, duration: float = 0.4) -> void:
 	if not _has_goal or duration <= 0.0:
 		_has_goal = true
 		transform = goal
+		_update_lift()
 		return
 	var from := transform
 	var flipping := from.basis.y.dot(goal.basis.y) < 0.0
@@ -244,9 +258,9 @@ func wiggle() -> void:
 	if _wiggle:
 		_wiggle.kill()
 	_wiggle = create_tween()
-	_wiggle.tween_property(_visual, "position:y", 0.05, 0.25).set_trans(Tween.TRANS_SINE)
+	_wiggle.tween_method(_set_wiggle_lift, _wiggle_lift, 0.05, 0.25).set_trans(Tween.TRANS_SINE)
 	_wiggle.tween_interval(1.2)
-	_wiggle.tween_property(_visual, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
+	_wiggle.tween_method(_set_wiggle_lift, 0.05, 0.0, 0.3).set_trans(Tween.TRANS_SINE)
 
 
 func discard_to(t: Transform3D) -> void:
@@ -262,6 +276,7 @@ func _apply(k: float, from: Transform3D, goal: Transform3D, lift: float) -> void
 	var p := from.origin.lerp(goal.origin, k)
 	p.y += sin(k * PI) * lift
 	transform = Transform3D(Basis(q), p)
+	_update_lift()
 
 
 func _on_input_event(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _idx: int) -> void:
