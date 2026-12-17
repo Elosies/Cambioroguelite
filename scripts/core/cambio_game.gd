@@ -53,6 +53,7 @@ var current := 0
 var held := -1                   # card id held by the current seat
 var held_public := false         # true when taken from the discard pile
 var match_open := false
+var match_owner := -1            # seat that won the pile; only they may keep matching
 var pending_gives := {}          # matcher seat -> {target, time}
 var cambio_caller := -1
 var end_reason := ""
@@ -174,6 +175,7 @@ func take_discard(seat: int) -> String:
 	held = discard.pop_back()
 	held_public = true
 	match_open = false
+	match_owner = -1
 	turn_state = Turn.HOLDING_DISCARD
 	_log("%s takes the %s from the pile." % [names[seat], _label(held)])
 	return ""
@@ -248,7 +250,8 @@ func skip_ability(seat: int) -> String:
 
 
 ## Any player may try to match the top of the discard pile with any hand card.
-## The first success locks the pile until a new card is discarded.
+## The first success claims the pile: until a new card is discarded, only that
+## seat may keep matching (the top keeps the same rank).
 func attempt_match(seat: int, card_id: int) -> String:
 	if phase != Phase.PLAY:
 		return "You can't match right now."
@@ -258,7 +261,7 @@ func attempt_match(seat: int, card_id: int) -> String:
 		return "Finish your move first."
 	if pending_gives.has(seat):
 		return "Give a card first."
-	if not match_open or discard.is_empty():
+	if not match_open or discard.is_empty() or (match_owner != -1 and match_owner != seat):
 		return "Too late, the pile is locked until the next discard."
 	var owner := find_owner(card_id)
 	if owner == -1:
@@ -267,7 +270,7 @@ func attempt_match(seat: int, card_id: int) -> String:
 		return "That card is anchored. It can't be matched."
 	var top: int = discard.back()
 	if cards[card_id].rank == cards[top].rank:
-		match_open = false
+		match_owner = seat
 		hands[owner][hands[owner].find(card_id)] = null
 		discard.append(card_id)
 		events.append({"to": -1, "type": "match", "ok": true, "seat": seat, "card": card_id})
@@ -542,6 +545,7 @@ func view_for(seat: int) -> Dictionary:
 		"held": held,
 		"faces": faces,
 		"match_open": match_open,
+		"match_owner": match_owner,
 		"give_target": give_target,
 		"givers": pending_gives.keys(),
 		"cambio_caller": cambio_caller,
@@ -658,6 +662,7 @@ func _end_round(reason: String) -> void:
 func _put_on_discard(id: int) -> void:
 	discard.append(id)
 	match_open = true
+	match_owner = -1
 
 
 func _draw_from_deck() -> int:

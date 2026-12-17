@@ -393,7 +393,8 @@ func _card_action(id: int) -> String:
 						return "ability_peek" if owner == me else ""
 					G.Turn.PEEK_OTHER:
 						return "ability_peek" if owner != me else ""
-			if view.match_open and (view.current != me or view.turn_state == G.Turn.AWAIT_DRAW):
+			if view.match_open and (view.current != me or view.turn_state == G.Turn.AWAIT_DRAW) \
+					and view.get("match_owner", -1) in [-1, me]:
 				return "match"
 	return ""
 
@@ -822,7 +823,14 @@ func _update_hud() -> void:
 			banner.text = "ROUND OVER"
 			hint.text = view.end_reason
 	if view.phase == G.Phase.PLAY and view.discard_count > 0:
-		if view.match_open:
+		var owner: int = view.get("match_owner", -1)
+		if view.match_open and owner == me:
+			pile_status.text = "YOUR PILE - slam more cards of the same rank! Others are locked out until the next discard."
+			pile_status.add_theme_color_override("font_color", UiStyle.GOOD)
+		elif view.match_open and owner != -1:
+			pile_status.text = "%s CLAIMED THE PILE - locked until the next discard" % str(view.seats[owner].name).to_upper()
+			pile_status.add_theme_color_override("font_color", UiStyle.DIM)
+		elif view.match_open:
 			pile_status.text = "PILE OPEN - same rank? click that card (any hand) to slam it down. Wrong = penalty card."
 			pile_status.add_theme_color_override("font_color", Color(1, 0.45, 0.35))
 		else:
