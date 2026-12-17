@@ -114,12 +114,18 @@ func test_first_match_locks() -> void:
 	set_rank(g, g.hands[1][0], 9)
 	set_rank(g, g.hands[2][0], 9)
 	g.discard_held(0)
+	set_rank(g, g.hands[1][1], 9)
 	var a: int = g.hands[1][0]
+	var a2: int = g.hands[1][1]
 	var b: int = g.hands[2][0]
 	check(g.attempt_match(1, a) == "", "first match")
 	check(g.hands[1][0] == null and g.discard.back() == a, "matched card moved to pile")
+	check(g.match_owner == 1, "first matcher owns the pile")
 	check(g.attempt_match(2, b) != "", "second matcher is locked out")
 	check(g.hands[2][0] == b, "locked-out card untouched")
+	check(g.attempt_match(1, a2) == "", "first matcher can match again")
+	check(g.hands[1][1] == null and g.discard.back() == a2, "second match moved to pile")
+	check(g.attempt_match(2, b) != "", "others stay locked out after repeat match")
 	g.draw_deck(1)
 	set_rank(g, g.held, 9)
 	g.discard_held(1)

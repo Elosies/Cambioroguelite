@@ -99,6 +99,8 @@ func decide(game: CambioGame) -> Array:
 func match_choice(game: CambioGame) -> int:
 	if game.phase != CambioGame.Phase.PLAY or not game.match_open or game.discard.is_empty():
 		return -1
+	if game.match_owner != -1 and game.match_owner != seat:
+		return -1
 	if game.pending_gives.has(seat):
 		return -1
 	if game.current == seat and game.turn_state != CambioGame.Turn.AWAIT_DRAW:
