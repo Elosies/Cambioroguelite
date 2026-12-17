@@ -1,7 +1,7 @@
 # Chapter 12 — The Table Client (`game.gd`) for Singleplayer
 
 Matches files: `scripts/game/game.gd`, `scripts/game/card_3d.gd`, `scripts/game/table_room.gd`,
-`scripts/fx/pixel_screen.gd`, `shaders/*`, `scripts/audio/sfx.gd`
+`scripts/game/card.gdshader`, `scripts/sfx.gd`
 
 The 3D table is **the biggest part of the project, and it is almost identical to multiplayer**.
 Build it by following the original course, then make the small changes in 12.2–12.5.
@@ -11,7 +11,7 @@ Build it by following the original course, then make the small changes in 12.2�
 | Topic | Original chapter | Notes for singleplayer |
 |---|---|---|
 | Room, lights, table | [07_3d_room_and_lighting](../instructions/07_3d_room_and_lighting.md) | unchanged. The hub (Ch. 11) reuses `TableRoom` too. |
-| Pixel look | [08_pixel_screen_post_effect](../instructions/08_pixel_screen_post_effect.md) | unchanged |
+| Pixel look | [08_pixel_screen_post_effect](../instructions/08_pixel_screen_post_effect.md) | **removed**: skip it. Add the 3D world directly as a child of the screen instead of under `PixelScreen.viewport`. |
 | 3D card | [09_the_3d_card](../instructions/09_the_3d_card.md) | plus `set_face(rank, suit, spell)` showing a spell label (12.5) |
 | Card shader | [10_card_shader](../instructions/10_card_shader.md) | unchanged |
 | Table client | [11_game_table_client](../instructions/11_game_table_client.md) | **read it, then apply 12.2–12.5** |

@@ -22,7 +22,7 @@ cambio/
     sfx.gd
     core/cambio_game.gd
     run/run.gd  run_data.gd  cambio_ai.gd  run_screen.gd
-    game/game.gd  card_3d.gd  card.gdshader  table_room.gd  pixel_screen.gd
+    game/game.gd  card_3d.gd  card.gdshader  table_room.gd
     ui/menu.gd  style.gd
     cosmetics/cosmetic_data.gd  character_figure.gd  cosmetics.gd
   tests/

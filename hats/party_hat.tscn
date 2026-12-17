@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://diilkrsm6abyl"]
+
+[sub_resource type="StandardMaterial3D" id="paper"]
+albedo_color = Color(0.95, 0.75, 0.1, 1)
+emission_enabled = true
+emission = Color(0.3, 0.2, 0, 1)
+
+[sub_resource type="CylinderMesh" id="cone"]
+material = SubResource("paper")
+top_radius = 0.0
+bottom_radius = 0.1
+height = 0.26
+
+[sub_resource type="SphereMesh" id="pom"]
+radius = 0.03
+height = 0.06
+
+[node name="PartyHat" type="Node3D" unique_id=714920149]
+
+[node name="Cone" type="MeshInstance3D" parent="." unique_id=1541673032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
+mesh = SubResource("cone")
+
+[node name="Pom" type="MeshInstance3D" parent="." unique_id=1474005703]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
+mesh = SubResource("pom")

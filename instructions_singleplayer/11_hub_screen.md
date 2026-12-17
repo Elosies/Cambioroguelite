@@ -7,9 +7,9 @@ It is **one scene** that redraws itself from `Run.s`.
 
 > UI basics (Containers, `UiStyle.label()/button()/theme()`, toasts with a Tween) are explained in
 > [`../instructions/06_menu_and_ui.md`](../instructions/06_menu_and_ui.md) (sections 6.1, 6.2 and 6.7).
-> The 3D background (`PixelScreen`, `TableRoom`) comes from
-> [`../instructions/07_3d_room_and_lighting.md`](../instructions/07_3d_room_and_lighting.md) and
-> [`08_pixel_screen_post_effect.md`](../instructions/08_pixel_screen_post_effect.md).
+> The 3D background (`TableRoom`) comes from
+> [`../instructions/07_3d_room_and_lighting.md`](../instructions/07_3d_room_and_lighting.md).
+> It is added straight to the screen; there is no pixel post effect in this project.
 
 ## 11.1 The idea: an immediate-mode-style UI
 
@@ -35,7 +35,6 @@ so there are no node paths that can break:
 ```gdscript
 extends Control
 
-var screen: PixelScreen
 var camera: Camera3D
 var header: Label             # "STAGE 2/8  ♥♥  $12  seed K7PX2M"
 var track: HBoxContainer      # QUALIFIER > [TOURNEY] > BOSS > MARKET
@@ -53,10 +52,8 @@ var pending_spell := -1       # offer index waiting for a target card
 func _ready() -> void:
 	theme = UiStyle.theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	screen = PixelScreen.new()               # 3D background, slowly orbiting camera
-	add_child(screen)
-	var world := Node3D.new()
-	screen.viewport.add_child(world)
+	var world := Node3D.new()                # 3D background, slowly orbiting camera
+	add_child(world)
 	world.add_child(TableRoom.new())
 	camera = Camera3D.new()
 	camera.fov = 55.0

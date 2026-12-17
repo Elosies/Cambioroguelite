@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://characters/heartbound_heiress/heiress.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://d257whiyq5hxv" path="res://characters/heartbound_heiress/heiress.fbx" id="2_model"]
+
+[node name="HeartboundHeiress" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+transform = Transform3D(-0.63, 0, 0, 0, 0.63, 0, 0, 0, -0.63, 0, -0.6, 0)
