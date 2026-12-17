@@ -25,6 +25,7 @@ const HOVER_COLORS := {
 	"give": Color(0.9, 0.6, 0.1),
 	"peek_initial": Color(0.2, 0.6, 0.9),
 	"ability_peek": Color(0.2, 0.6, 0.9),
+	"ability_swap": Color(0.75, 0.3, 0.95),
 	"pile": Color(0.8, 0.8, 0.7),
 	"free_peek": Color(0.4, 0.9, 0.8),
 }
@@ -192,6 +193,10 @@ func _handle_event(ev: Dictionary) -> void:
 				_flash_banner("%s SWAPPED ONE OF YOUR CARDS!" % view.seats[ev.seat].name.to_upper())
 			if figures.has(ev.seat):
 				_flash_eyes(ev.seat, Color(0.7, 0.2, 1.0))
+		"queen_swap":
+			Sfx.play("card")
+			if ev.victim == me:
+				_flash_banner("%s SWAPPED A CARD WITH YOU" % view.seats[ev.seat].name.to_upper())
 		"anchored":
 			Sfx.play("thud", -6.0)
 			_flash_banner("ANCHORED IN %s'S HAND" % view.seats[ev.seat].name.to_upper())
@@ -393,6 +398,10 @@ func _card_action(id: int) -> String:
 						return "ability_peek" if owner == me else ""
 					G.Turn.PEEK_OTHER:
 						return "ability_peek" if owner != me else ""
+					G.Turn.SWAP_OWN:
+						return "ability_swap" if owner == me and not view.get("stuck", []).has(id) else ""
+					G.Turn.SWAP_OTHER:
+						return "ability_swap" if owner != me and not view.get("stuck", []).has(id) else ""
 			if view.match_open and (view.current != me or view.turn_state == G.Turn.AWAIT_DRAW) \
 					and view.get("match_owner", -1) in [-1, me]:
 				return "match"
@@ -439,6 +448,8 @@ func _refresh_highlights() -> void:
 			var a := _card_action(id)
 			if a != "":
 				color = HOVER_COLORS[a]
+		elif view.get("turn_state", -1) == G.Turn.SWAP_OTHER and view.get("swap_pick", -1) == id:
+			color = HOVER_COLORS.ability_swap
 		c.set_highlight(color)
 
 
@@ -841,7 +852,7 @@ func _update_hud() -> void:
 	cambio_btn.disabled = not _can_cambio()
 	cambio_btn.visible = view.phase == G.Phase.PLAY
 	skip_btn.visible = view.phase == G.Phase.PLAY and view.current == me \
-		and (view.turn_state == G.Turn.PEEK_OWN or view.turn_state == G.Turn.PEEK_OTHER)
+		and view.turn_state in [G.Turn.PEEK_OWN, G.Turn.PEEK_OTHER, G.Turn.SWAP_OWN, G.Turn.SWAP_OTHER]
 
 	for c in players_box.get_children():
 		c.queue_free()
@@ -920,6 +931,8 @@ func _hint_text(cur_name: String) -> String:
 				return "%s is peeking at one of their cards." % cur_name
 			G.Turn.PEEK_OTHER:
 				return "%s is about to peek at someone's card..." % cur_name
+			G.Turn.SWAP_OWN, G.Turn.SWAP_OTHER:
+				return "%s played a Queen and may swap a card with someone..." % cur_name
 		return "Waiting for %s." % cur_name
 	match view.turn_state:
 		G.Turn.AWAIT_DRAW:
@@ -929,13 +942,17 @@ func _hint_text(cur_name: String) -> String:
 				return "Click the deck to draw, the pile to take its top card, or ring the bell to call CAMBIO."
 			return "Click the deck to draw or the pile to take its top card."
 		G.Turn.HOLDING_DECK:
-			return "Click one of your cards to swap it, or click the pile to discard. (7: peek yours, 8: peek someone else's)"
+			return "Click one of your cards to swap it, or click the pile to discard. (7: peek yours, 8: peek someone else's, Q: swap blind)"
 		G.Turn.HOLDING_DISCARD:
 			return "Cards from the pile must be kept: click one of your cards to swap."
 		G.Turn.PEEK_OWN:
 			return "7! Click one of your own cards to peek at it."
 		G.Turn.PEEK_OTHER:
 			return "8! Click another player's card to peek at it."
+		G.Turn.SWAP_OWN:
+			return "Q! Click one of your own cards to give away (or Skip)."
+		G.Turn.SWAP_OTHER:
+			return "Q! Now click another player's card to trade it for yours."
 	return ""
 
 

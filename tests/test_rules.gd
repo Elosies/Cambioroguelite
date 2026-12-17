@@ -7,6 +7,7 @@ var failures := 0
 func _init() -> void:
 	test_deal_and_peek()
 	test_turn_and_abilities()
+	test_queen_swap()
 	test_discard_pile_must_swap()
 	test_first_match_locks()
 	test_failed_match_penalty()
@@ -91,6 +92,33 @@ func test_turn_and_abilities() -> void:
 	check(g.swap_held(2, old) == "", "swap")
 	check(g.hands[2][1] == drawn and g.discard.back() == old, "swap puts drawn in slot, old on pile")
 	check(g.current == 0, "turn wraps")
+
+
+func test_queen_swap() -> void:
+	var g := new_game(3)
+	finish_peeks(g)
+	set_rank(g, g.deck.back(), 12)
+	g.draw_deck(0)
+	g.discard_held(0)
+	check(g.turn_state == CambioGame.Turn.SWAP_OWN, "queen grants a swap")
+	check(g.ability_swap(0, g.hands[1][0]) != "", "queen: pick your own card first")
+	var a: int = g.hands[0][1]
+	var b: int = g.hands[2][3]
+	g.take_events()
+	check(g.ability_swap(0, a) == "", "queen picks own card")
+	check(g.turn_state == CambioGame.Turn.SWAP_OTHER and g.current == 0, "then picks another player's card")
+	check(g.ability_swap(0, g.hands[0][2]) != "", "queen: second pick can't be your own")
+	check(g.ability_swap(0, b) == "", "queen swaps")
+	check(g.hands[0][1] == b and g.hands[2][3] == a, "cards trade slots")
+	check(not g.take_events().any(func(e): return e.type == "reveal"), "queen swap is blind")
+	check(g.current == 1, "turn advances after the swap")
+	set_rank(g, g.deck.back(), 12)
+	g.draw_deck(1)
+	g.discard_held(1)
+	g.stuck[g.hands[1][0]] = true
+	check(g.ability_swap(1, g.hands[1][0]) != "", "anchored card can't be swapped away")
+	check(g.skip_ability(1) == "", "queen swap can be skipped")
+	check(g.current == 2, "advance after skipping")
 
 
 func test_discard_pile_must_swap() -> void:
@@ -250,6 +278,12 @@ func test_random_games() -> void:
 						g.swap_held(c, own.pick_random())
 					CambioGame.Turn.PEEK_OWN, CambioGame.Turn.PEEK_OTHER:
 						g.skip_ability(c)
+					CambioGame.Turn.SWAP_OWN, CambioGame.Turn.SWAP_OTHER:
+						var pool: Array = own if g.turn_state == CambioGame.Turn.SWAP_OWN else any_cards
+						if rng.randf() < 0.3 or pool.is_empty():
+							g.skip_ability(c)
+						else:
+							g.ability_swap(c, pool.pick_random())
 			var total := g.deck.size() + g.discard.size() + (1 if g.held != -1 else 0)
 			for s in n:
 				total += g.hands[s].filter(func(x): return x != null).size()

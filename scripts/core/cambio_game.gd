@@ -6,7 +6,7 @@ class_name CambioGame
 ## clients (private reveals, log lines) are queued in `events`.
 
 enum Phase { PEEK, PLAY, ENDED }
-enum Turn { AWAIT_DRAW, HOLDING_DECK, HOLDING_DISCARD, PEEK_OWN, PEEK_OTHER }
+enum Turn { AWAIT_DRAW, HOLDING_DECK, HOLDING_DISCARD, PEEK_OWN, PEEK_OTHER, SWAP_OWN, SWAP_OTHER }
 
 const HAND_SIZE := 4
 const INITIAL_PEEKS := 2
@@ -54,6 +54,7 @@ var held := -1                   # card id held by the current seat
 var held_public := false         # true when taken from the discard pile
 var match_open := false
 var match_owner := -1            # seat that won the pile; only they may keep matching
+var swap_pick := -1              # own card chosen for a queen swap
 var pending_gives := {}          # matcher seat -> {target, time}
 var cambio_caller := -1
 var end_reason := ""
@@ -198,6 +199,9 @@ func discard_held(seat: int) -> String:
 	elif rank == 8 and _has_other_cards(seat):
 		turn_state = Turn.PEEK_OTHER
 		_log("%s may peek at another player's card." % names[seat])
+	elif rank == 12 and _has_other_cards(seat):
+		turn_state = Turn.SWAP_OWN
+		_log("%s may swap one of their cards with another player's." % names[seat])
 	else:
 		_finish_turn()
 	return ""
@@ -243,8 +247,34 @@ func ability_peek(seat: int, card_id: int) -> String:
 func skip_ability(seat: int) -> String:
 	if phase != Phase.PLAY or seat != current:
 		return "It's not your turn."
-	if turn_state != Turn.PEEK_OWN and turn_state != Turn.PEEK_OTHER:
+	if not turn_state in [Turn.PEEK_OWN, Turn.PEEK_OTHER, Turn.SWAP_OWN, Turn.SWAP_OTHER]:
 		return "Nothing to skip."
+	_finish_turn()
+	return ""
+
+
+## Queen: blind swap. First pick one of your cards, then another player's card.
+func ability_swap(seat: int, card_id: int) -> String:
+	if phase != Phase.PLAY or seat != current:
+		return "It's not your turn."
+	var owner := find_owner(card_id)
+	if turn_state == Turn.SWAP_OWN:
+		if owner != seat:
+			return "Pick one of your own cards first."
+		if stuck.has(card_id):
+			return "That card is anchored. It can't leave your hand."
+		swap_pick = card_id
+		turn_state = Turn.SWAP_OTHER
+		return ""
+	if turn_state != Turn.SWAP_OTHER:
+		return "No swap available."
+	if owner == -1 or owner == seat:
+		return "Pick another player's card."
+	var err := _exchange(seat, swap_pick, card_id)
+	if err != "":
+		return err
+	events.append({"to": -1, "type": "queen_swap", "seat": seat, "victim": owner})
+	_log("%s swaps a card with %s." % [names[seat], names[owner]])
 	_finish_turn()
 	return ""
 
@@ -388,6 +418,7 @@ func apply(seat: int, action: String, card_id: int = -1) -> String:
 		"swap": return swap_held(seat, card_id)
 		"ability_peek": return ability_peek(seat, card_id)
 		"skip": return skip_ability(seat)
+		"ability_swap": return ability_swap(seat, card_id)
 		"match": return attempt_match(seat, card_id)
 		"give": return give_card(seat, card_id)
 		"cambio": return call_cambio(seat)
@@ -429,14 +460,23 @@ func cheat_swap(seat: int, own_id: int, other_id: int) -> String:
 	if phase != Phase.PLAY:
 		return "Not now."
 	var victim := find_owner(other_id)
+	var err := _exchange(seat, own_id, other_id)
+	if err != "":
+		return err
+	events.append({"to": -1, "type": "cheat_swap", "seat": seat, "victim": victim})
+	_log("%s pulls a fast one and swaps a card with %s!" % [names[seat], names[victim]])
+	return ""
+
+
+## Trades `own_id` (in `seat`'s hand) with `other_id` (in another hand), keeping slots.
+func _exchange(seat: int, own_id: int, other_id: int) -> String:
+	var victim := find_owner(other_id)
 	if find_owner(own_id) != seat or victim == -1 or victim == seat:
 		return "Bad swap."
 	if stuck.has(own_id) or stuck.has(other_id):
 		return "Anchored cards can't move."
 	hands[seat][hands[seat].find(own_id)] = other_id
 	hands[victim][hands[victim].find(other_id)] = own_id
-	events.append({"to": -1, "type": "cheat_swap", "seat": seat, "victim": victim})
-	_log("%s pulls a fast one and swaps a card with %s!" % [names[seat], names[victim]])
 	return ""
 
 
@@ -546,6 +586,7 @@ func view_for(seat: int) -> Dictionary:
 		"faces": faces,
 		"match_open": match_open,
 		"match_owner": match_owner,
+		"swap_pick": swap_pick,
 		"give_target": give_target,
 		"givers": pending_gives.keys(),
 		"cambio_caller": cambio_caller,
@@ -591,6 +632,7 @@ func _finish_turn() -> void:
 	turns_taken[current] += 1
 	turn_state = Turn.AWAIT_DRAW
 	held = -1
+	swap_pick = -1
 	for i in range(1, seat_count() + 1):
 		var s := (current + i) % seat_count()
 		if s == cambio_caller:
