@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://c4ly26ycjbsee"]
+
+[sub_resource type="StandardMaterial3D" id="felt"]
+albedo_color = Color(0.06, 0.05, 0.06, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="brim"]
+material = SubResource("felt")
+top_radius = 0.22
+bottom_radius = 0.22
+height = 0.02
+
+[sub_resource type="CylinderMesh" id="crown"]
+material = SubResource("felt")
+top_radius = 0.13
+bottom_radius = 0.12
+height = 0.24
+
+[sub_resource type="StandardMaterial3D" id="band"]
+albedo_color = Color(0.6, 0.08, 0.08, 1)
+
+[sub_resource type="CylinderMesh" id="ribbon"]
+material = SubResource("band")
+top_radius = 0.122
+bottom_radius = 0.122
+height = 0.04
+
+[node name="TopHat" type="Node3D" unique_id=1871516107]
+
+[node name="Brim" type="MeshInstance3D" parent="." unique_id=943884755]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+mesh = SubResource("brim")
+
+[node name="Crown" type="MeshInstance3D" parent="." unique_id=2052450778]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+mesh = SubResource("crown")
+
+[node name="Band" type="MeshInstance3D" parent="." unique_id=228537229]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.045, 0)
+mesh = SubResource("ribbon")

@@ -123,7 +123,7 @@ scripts/
   run/run.gd             ch 07-10  the run autoload
   ui/style.gd            ch 11   shared UI helpers
   cosmetics/*.gd         ch 13   characters and hats
-  game/table_room.gd, pixel_screen.gd, card_3d.gd, card.gdshader   ch 12 (from the original course)
+  game/table_room.gd, card_3d.gd, card.gdshader   ch 12 (from the original course)
   sfx.gd                 ch 12   synthesized sounds
 tests/test_rules.gd, test_run.gd, calibrate_run.gd   ch 04, 14
 ```
