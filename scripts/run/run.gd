@@ -15,6 +15,7 @@ const RUN_SCENE := "res://scenes/run.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
 const PLAYER := 0
 const PLAYER_NAME := "You"
+const BOSS_SEAT := 1
 
 var active := false        # a run is loaded
 var in_game := false       # a local game is being played
@@ -292,52 +293,38 @@ func start_game() -> void:
 
 
 func _player_mods() -> Dictionary:
-	var m := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
-	if has_charm("hourglass"):
-		m.turn_limit += 2
-	if has_charm("third_eye"):
-		m.peeks += 1
-	if has_charm("oracle"):
-		m.peeks = 99
-	if has_charm("iron_gut"):
-		m.no_penalty = true
-	if has_charm("lead_weight"):
-		m.score_offset = -2
-	if has_charm("midas"):
-		m.midas = true
-	if has_charm("double_agent"):
-		m.free_give = true
-	if phase_name() == "boss":
-		if s.boss.cheats.has("blindfold"):
-			m.peeks = maxi(0, m.peeks - 1)
-		if s.boss.cheats.has("heavy_crown"):
-			m.red_king = 30
-		if s.boss.cheats.has("heartbreak"):
-			m.double_off_suit = true
-	if has_charm("cold_hands"):
-		m.red_king = 10
-	return m
+	var base := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
+	return _seat_mods(PLAYER, base, phase_name() == "boss")
 
 
 func _boss_mods() -> Dictionary:
-	var c: Array = s.boss.cheats
-	var m := {"turn_limit": turn_cap()}
-	if c.has("overtime"):
-		m.turn_limit += 2
-	if c.has("short_hand"):
-		m.hand_size = 3
-		m.peeks = 1
-		m.turn_limit -= 2
-	if c.has("xray"):
-		m.peeks = 3
-	if c.has("slippery"):
-		m.no_penalty = true
-	if c.has("crooked"):
-		m.score_offset = -1
-	if c.has("heart_seal"):
-		m.hearts_four = true
-	return m
+	return _seat_mods(BOSS_SEAT, {"turn_limit": turn_cap()}, true)
 
+
+## Seat mods = `base` plus every stat touched by an effect of the owned charms
+## and (when `with_boss`) the boss cheats, resolved through the EffectStack.
+func _seat_mods(seat: int, base: Dictionary, with_boss: bool) -> Dictionary:
+	var stack := EffectStack.new()
+	var touched := {}
+	var sources: Array = []
+	for id: String in s.get("slots", []):
+		sources.append([PLAYER, id])
+	if with_boss:
+		for id: String in s.boss.cheats:
+			sources.append([BOSS_SEAT, id])
+	for src: Array in sources:
+		var effects: Array = Content.def(src[1]).get("effects", [])
+		stack.add_source(src[0], effects, src[1])
+		for e: Dictionary in effects:
+			var target: String = e.get("target", EffectStack.TARGET_SELF)
+			var hits: bool = target == EffectStack.TARGET_ALL \
+				or (target == EffectStack.TARGET_SELF) == (src[0] == seat)
+			if hits:
+				touched[e.stat] = true
+	var m := base.duplicate()
+	for stat: String in touched:
+		m[stat] = stack.stat(seat, stat, m.get(stat, CambioGame.DEFAULT_MODS[stat]))
+	return m
 
 func send_action(action: String, card_id: int = -1) -> void:
 	if not in_game or game == null:
