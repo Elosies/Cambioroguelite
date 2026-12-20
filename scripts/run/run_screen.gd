@@ -5,17 +5,18 @@ extends Control
 var camera: Camera3D
 var _t := 0.0
 
-var header: Label
-var track: HBoxContainer
-var main: VBoxContainer
-var slots_box: VBoxContainer
-var boss_box: VBoxContainer
-var _stage_effects_box: VBoxContainer
-var deck_btn: Button
-var deck_overlay: PanelContainer
-var deck_title: Label
-var deck_grid: GridContainer
-var toast: Label
+# Layout lives in scenes/run.tscn; these are its %unique nodes.
+@onready var header: Label = %Header
+@onready var track: HBoxContainer = %Track
+@onready var main: VBoxContainer = %Main
+@onready var slots_box: VBoxContainer = %SlotsBox
+@onready var boss_box: VBoxContainer = %BossBox
+@onready var deck_btn: Button = %DeckBtn
+@onready var deck_overlay: PanelContainer = %DeckOverlay
+@onready var deck_title: Label = %DeckTitle
+@onready var deck_grid: GridContainer = %DeckGrid
+@onready var toast: Label = %Toast
+@onready var _stage_effects_box: VBoxContainer = %StageEffectsBox
 var _toast_tween: Tween
 
 var deck_mode := "view"      # view | remove | spell
@@ -23,8 +24,6 @@ var pending_spell := -1      # offer index waiting for a target card
 
 
 func _ready() -> void:
-	theme = UiStyle.theme()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var world := Node3D.new()
 	add_child(world)
 	world.add_child(TableRoom.new())
@@ -68,84 +67,11 @@ func _panel(parent: Control, min_w: float = 0.0) -> VBoxContainer:
 
 
 func _build_ui() -> void:
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
-	add_child(margin)
-	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 12)
-	margin.add_child(outer)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 24)
-	outer.add_child(top)
-	header = UiStyle.label("", 22)
-	top.add_child(header)
-	track = HBoxContainer.new()
-	track.add_theme_constant_override("separation", 6)
-	track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	track.alignment = BoxContainer.ALIGNMENT_END
-	top.add_child(track)
-
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 16)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(body)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	body.add_child(scroll)
-	main = VBoxContainer.new()
-	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.add_theme_constant_override("separation", 12)
-	scroll.add_child(main)
-
-	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(360, 0)
-	side.add_theme_constant_override("separation", 12)
-	body.add_child(side)
-	slots_box = _panel(side)
-	_stage_effects_box = _panel(side)
-	boss_box = _panel(side)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	side.add_child(row)
-	deck_btn = UiStyle.button("DECK", func(): _open_deck("view"), 16)
-	row.add_child(deck_btn)
-	row.add_child(UiStyle.button("SAVE & MENU", func(): Run.quit_to_menu(), 16))
-
-	# Deck viewer overlay
-	deck_overlay = PanelContainer.new()
-	deck_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	deck_overlay.custom_minimum_size = Vector2(900, 560)
-	deck_overlay.position = Vector2(-450, -280)
-	deck_overlay.visible = false
-	add_child(deck_overlay)
-	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 10)
-	deck_overlay.add_child(dv)
-	deck_title = UiStyle.label("", 20)
-	deck_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dv.add_child(deck_title)
-	var ds := ScrollContainer.new()
-	ds.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ds.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	dv.add_child(ds)
-	deck_grid = GridContainer.new()
-	deck_grid.columns = 9
-	deck_grid.add_theme_constant_override("h_separation", 6)
-	deck_grid.add_theme_constant_override("v_separation", 6)
-	ds.add_child(deck_grid)
-	dv.add_child(UiStyle.button("CLOSE", _close_deck, 16))
-
-	toast = UiStyle.label("", 20, Color(1, 0.4, 0.3))
-	toast.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	toast.position = Vector2(-400, -60)
-	toast.size = Vector2(800, 40)
-	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(toast)
+	UiStyle.wire(deck_btn, func(): _open_deck("view"))
+	UiStyle.wire(%MenuBtn, func(): Run.quit_to_menu())
+	UiStyle.wire(%CloseBtn, _close_deck)
+	header.text = ""
+	toast.text = ""
 
 
 # =========================================================================
@@ -293,6 +219,7 @@ func _show_intro() -> void:
 		v.add_child(UiStyle.label("Opponent: %s" % s.boss.name, 16, UiStyle.ACCENT))
 	v.add_child(UiStyle.label("Your deck: %d cards" % s.deck.size(), 16, UiStyle.DIM))
 	var b := UiStyle.button("PLAY", func(): Run.start_game(), 26)
+	b.custom_minimum_size.x = 160
 	main.add_child(b)
 	b.grab_focus.call_deferred()
 
@@ -402,7 +329,7 @@ func _show_victory() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	main.add_child(row)
-	row.add_child(UiStyle.button("ENDLESS MODE", func(): Run.choose_endless(), 22))
+	#row.add_child(UiStyle.button("ENDLESS MODE", func(): Run.choose_endless(), 22))
 	row.add_child(UiStyle.button("END RUN", func(): Run.end_run(), 22))
 
 
@@ -497,7 +424,7 @@ func _fill_deck() -> void:
 		var c: Dictionary = deck[idx]
 		var b := Button.new()
 		b.text = RunData.short_card(c)
-		b.custom_minimum_size = Vector2(88, 40)
+		b.custom_minimum_size = Vector2(88, 44)
 		b.add_theme_font_size_override("font_size", 18)
 		var col := Color(0.95, 0.35, 0.3) if c.suit in [1, 2] else UiStyle.TEXT
 		if c.spell != "":

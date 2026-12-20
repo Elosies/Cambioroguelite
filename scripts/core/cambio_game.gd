@@ -108,11 +108,16 @@ static func standard_deck() -> Array:
 
 ## `custom_deck` is an Array of {rank, suit, spell}; empty means a standard 52-card deck.
 ## `deck_owner` is the seat the cards belong to (-1: nobody); owner-bound spells only work for it.
-func start(custom_deck: Array = [], deck_owner: int = -1) -> void:
+## `stacked` skips the shuffle: the first card is dealt first (seat 0's hand, then
+## seat 1's, ...), and the rest are drawn in order. Used by the tutorial.
+func start(custom_deck: Array = [], stacked: bool = false, deck_owner: int = -1) -> void:
 	var fresh: Array = []
 	for c in (standard_deck() if custom_deck.is_empty() else custom_deck):
 		fresh.append({"rank": int(c.rank), "suit": int(c.suit), "spell": str(c.get("spell", "")), "owner": int(c.get("owner", deck_owner))})
-	_shuffle(fresh)
+	if stacked:
+		fresh.reverse()
+	else:
+		_shuffle(fresh)
 	for c in fresh:
 		var id := _new_id()
 		cards[id] = c

@@ -56,22 +56,22 @@ var bell_root: Node3D
 var bell_mat: StandardMaterial3D
 var my_label: Label3D
 
-# HUD
-var banner: Label
-var hint: Label
-var pile_status: Label
-var log_box: VBoxContainer
-var players_box: VBoxContainer
-var toast: Label
-var cambio_btn: Button
-var skip_btn: Button
-var end_panel: PanelContainer
-var end_rows: VBoxContainer
-var end_title: Label
-var end_buttons: HBoxContainer
-var run_panel: PanelContainer
-var run_rows: VBoxContainer
-var leave_btn: Button
+# HUD - layout lives in scenes/game.tscn; these are its %unique nodes.
+@onready var banner: Label = %Banner
+@onready var hint: Label = %Hint
+@onready var pile_status: Label = %PileStatus
+@onready var log_box: VBoxContainer = %LogBox
+@onready var players_box: VBoxContainer = %PlayersBox
+@onready var toast: Label = %Toast
+@onready var cambio_btn: Button = %CambioBtn
+@onready var skip_btn: Button = %SkipBtn
+@onready var end_panel: PanelContainer = %EndPanel
+@onready var end_rows: VBoxContainer = %EndRows
+@onready var end_title: Label = %EndTitle
+@onready var end_buttons: HBoxContainer = %EndButtons
+@onready var run_panel: PanelContainer = %RunPanel
+@onready var run_rows: VBoxContainer = %RunRows
+@onready var leave_btn: Button = %LeaveBtn
 var _toast_tween: Tween
 var _end_delay := -1.0
 var _t := 0.0
@@ -80,12 +80,9 @@ var _last_phase := -1
 
 
 func _ready() -> void:
-	theme = UiStyle.theme()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	# Let clicks that miss the HUD fall through to 3D object picking.
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world = Node3D.new()
 	add_child(world)
+	move_child(world, 0)
 	room = TableRoom.new()
 	world.add_child(room)
 	camera = Camera3D.new()
@@ -139,6 +136,7 @@ func _process(delta: float) -> void:
 		f.head.position.y = f.head_rest.y + sin(_t * 1.3 + seat) * 0.01
 		f.head.rotation.y = sin(_t * 0.4 + seat * 2.0) * 0.12
 	bell_root.rotation.y = sin(_t * 0.5) * 0.05
+	_pulse_tutorial_target()
 	if _end_delay > 0.0:
 		_end_delay -= delta
 		if _end_delay <= 0.0:
@@ -367,7 +365,18 @@ func _sync_cards() -> void:
 # Input
 # =========================================================================
 
+## In the tutorial only the scripted card (or the pile, for pile steps) responds.
 func _card_action(id: int) -> String:
+	var a := _free_card_action(id)
+	var tut := _tut()
+	if tut.is_empty() or a == "":
+		return a
+	if a == "pile":
+		return a if _pile_action() != "" else ""
+	return a if a == tut.action and id == tut.card else ""
+
+
+func _free_card_action(id: int) -> String:
 	if view.is_empty():
 		return ""
 	if homes.get(id) == "discard":
@@ -411,17 +420,18 @@ func _card_action(id: int) -> String:
 func _pile_action() -> String:
 	if view.is_empty() or view.phase != G.Phase.PLAY or view.current != me or view.give_target >= 0:
 		return ""
+	var a := ""
 	if view.turn_state == G.Turn.HOLDING_DECK:
-		return "discard"
-	if view.turn_state == G.Turn.AWAIT_DRAW and view.discard_count > 0:
-		return "take_discard"
-	return ""
+		a = "discard"
+	elif view.turn_state == G.Turn.AWAIT_DRAW and view.discard_count > 0:
+		a = "take_discard"
+	return _tut_allows(a)
 
 
 func _deck_action() -> String:
 	if view.is_empty() or view.phase != G.Phase.PLAY or view.current != me or view.give_target >= 0:
 		return ""
-	return "draw" if view.turn_state == G.Turn.AWAIT_DRAW else ""
+	return _tut_allows("draw" if view.turn_state == G.Turn.AWAIT_DRAW else "")
 
 
 func _on_card_clicked(card: Card3D) -> void:
@@ -471,7 +481,18 @@ func _on_cambio_pressed() -> void:
 
 func _can_cambio() -> bool:
 	return not view.is_empty() and view.phase == G.Phase.PLAY and view.current == me \
-		and view.turn_state == G.Turn.AWAIT_DRAW and view.cambio_caller == -1 and view.give_target < 0
+		and view.turn_state == G.Turn.AWAIT_DRAW and view.cambio_caller == -1 and view.give_target < 0 \
+		and _tut_allows("cambio") != ""
+
+
+func _tut() -> Dictionary:
+	return view.get("tutorial", {})
+
+
+## Passes ction through unless the tutorial wants something else.
+func _tut_allows(action: String) -> String:
+	var tut := _tut()
+	return action if tut.is_empty() or action == tut.action else ""
 
 
 func _area(size: Vector3, pos: Vector3, on_click: Callable) -> Area3D:
@@ -604,6 +625,25 @@ func _build_table_objects() -> void:
 	world.add_child(my_label)
 
 
+## Pulses whatever the current tutorial step wants clicked.
+func _pulse_tutorial_target() -> void:
+	var tut := _tut()
+	if tut.is_empty():
+		return
+	var live: bool = not tut.waiting and view.phase != G.Phase.ENDED
+	var k := 0.55 + 0.45 * sin(_t * 5.0)
+	var action: String = tut.action if live else ""
+	var deck_m: ShaderMaterial = deck_top.material_override
+	deck_m.set_shader_parameter("highlight", Vector4(0.8, 0.8, 0.7, k if action == "draw" else 0.0))
+	bell_mat.emission = Color(0.5, 0.2, 0.05) * k if action == "cambio" else Color.BLACK
+	var id: int = tut.card
+	if action in ["discard", "take_discard"] and view.discard_count > 0:
+		id = view.discard.back()
+	if live and id != -1 and cards.has(id):
+		var c: Color = HOVER_COLORS.get(action, HOVER_COLORS.pile)
+		cards[id].set_highlight(Color(c.r * k, c.g * k, c.b * k))
+
+
 func _set_mesh_glow(mesh: MeshInstance3D, on: bool) -> void:
 	var m: ShaderMaterial = mesh.material_override
 	m.set_shader_parameter("highlight", Vector4(0.8, 0.8, 0.7, 1.0 if on else 0.0))
@@ -721,96 +761,15 @@ func _flash_eyes(seat: int, color: Color) -> void:
 # =========================================================================
 
 func _build_hud() -> void:
-	var hud := Control.new()
-	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(hud)
-
-	var top := VBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top.position = Vector2(-300, 14)
-	top.size = Vector2(600, 120)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.alignment = BoxContainer.ALIGNMENT_BEGIN
-	hud.add_child(top)
-	banner = UiStyle.label("", 34, UiStyle.TEXT)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_child(banner)
-	hint = UiStyle.label("", 18, UiStyle.DIM)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	top.add_child(hint)
-
-	pile_status = UiStyle.label("", 18)
-	pile_status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	pile_status.position = Vector2(-400, -120)
-	pile_status.size = Vector2(800, 30)
-	pile_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(pile_status)
-
-	toast = UiStyle.label("", 22, Color(1, 0.4, 0.3))
-	toast.set_anchors_preset(Control.PRESET_CENTER)
-	toast.position = Vector2(-400, 60)
-	toast.size = Vector2(800, 40)
-	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast.modulate.a = 0.0
-	hud.add_child(toast)
-
-	players_box = VBoxContainer.new()
-	players_box.position = Vector2(16, 16)
-	players_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(players_box)
-
-	log_box = VBoxContainer.new()
-	log_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	log_box.position = Vector2(16, -230)
-	log_box.size = Vector2(520, 210)
-	log_box.alignment = BoxContainer.ALIGNMENT_END
-	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(log_box)
-
-	var buttons := VBoxContainer.new()
-	buttons.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	buttons.position = Vector2(-236, -200)
-	buttons.size = Vector2(220, 180)
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(buttons)
-	skip_btn = UiStyle.button("SKIP PEEK", func(): Run.send_action("skip"))
-	buttons.add_child(skip_btn)
-	cambio_btn = UiStyle.button("CAMBIO!", _on_cambio_pressed, 26)
-	cambio_btn.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
-	buttons.add_child(cambio_btn)
-	leave_btn = UiStyle.button("SAVE & QUIT", func(): Run.quit_to_menu(), 14)
-	buttons.add_child(leave_btn)
-
-	# Run status, charms and usable items.
-	run_panel = PanelContainer.new()
-	run_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	run_panel.position = Vector2(-316, 14)
-	run_panel.custom_minimum_size = Vector2(300, 0)
-	hud.add_child(run_panel)
-	run_rows = VBoxContainer.new()
-	run_rows.add_theme_constant_override("separation", 4)
-	run_panel.add_child(run_rows)
-
-	end_panel = PanelContainer.new()
-	end_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	end_panel.position = Vector2(-470, -190)
-	end_panel.custom_minimum_size = Vector2(440, 0)
-	end_panel.visible = false
-	hud.add_child(end_panel)
-	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 10)
-	end_panel.add_child(ev)
-	end_title = UiStyle.label("ROUND OVER", 30, UiStyle.ACCENT)
-	end_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ev.add_child(end_title)
-	end_rows = VBoxContainer.new()
-	ev.add_child(end_rows)
-	end_buttons = HBoxContainer.new()
-	end_buttons.add_theme_constant_override("separation", 8)
-	ev.add_child(end_buttons)
+	skip_btn.pressed.connect(func():
+		Sfx.play("click")
+		Run.send_action("skip"))
+	UiStyle.wire(cambio_btn, _on_cambio_pressed)
+	UiStyle.wire(leave_btn, func(): Run.quit_to_menu())
+	banner.text = ""
+	hint.text = ""
+	pile_status.text = ""
+	toast.text = ""
 
 
 func _update_hud() -> void:
@@ -833,6 +792,11 @@ func _update_hud() -> void:
 		G.Phase.ENDED:
 			banner.text = "ROUND OVER"
 			hint.text = view.end_reason
+	var tut := _tut()
+	if not tut.is_empty() and view.phase != G.Phase.ENDED:
+		hint.text = tut.text
+	hint.add_theme_color_override("font_color", UiStyle.TEXT if not tut.is_empty() else UiStyle.DIM)
+	leave_btn.text = "QUIT TUTORIAL" if not tut.is_empty() else "SAVE & QUIT"
 	if view.phase == G.Phase.PLAY and view.discard_count > 0:
 		var owner: int = view.get("match_owner", -1)
 		if view.match_open and owner == me:
@@ -851,7 +815,7 @@ func _update_hud() -> void:
 		pile_status.text = ""
 	cambio_btn.disabled = not _can_cambio()
 	cambio_btn.visible = view.phase == G.Phase.PLAY
-	skip_btn.visible = view.phase == G.Phase.PLAY and view.current == me \
+	skip_btn.visible = _tut().is_empty() and view.phase == G.Phase.PLAY and view.current == me \
 		and view.turn_state in [G.Turn.PEEK_OWN, G.Turn.PEEK_OTHER, G.Turn.SWAP_OWN, G.Turn.SWAP_OTHER]
 
 	for c in players_box.get_children():
@@ -890,6 +854,11 @@ func _update_run_panel() -> void:
 	for c in run_rows.get_children():
 		c.queue_free()
 	var r := _run()
+	var tut := _tut()
+	if not tut.is_empty():
+		run_rows.add_child(UiStyle.label("TUTORIAL", 18, UiStyle.ACCENT))
+		run_rows.add_child(UiStyle.label("Step %d / %d" % [mini(tut.step + 1, tut.steps), tut.steps], 14, UiStyle.DIM))
+		return
 	if r.is_empty():
 		return
 	run_rows.add_child(UiStyle.label("STAGE %d  -  %s" % [r.stage, str(r.phase).to_upper()], 18, UiStyle.ACCENT))

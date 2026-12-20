@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	lamp_pivot.rotation.z = sin(_t * 0.7) * 0.035
 	lamp_pivot.rotation.x = sin(_t * 0.43 + 1.3) * 0.025
-	var energy := 6.5
+	var energy := 2
 	if _flicker > 0.0:
 		_flicker -= delta
 		energy *= 0.25 if fmod(_flicker, 0.12) < 0.06 else 0.9

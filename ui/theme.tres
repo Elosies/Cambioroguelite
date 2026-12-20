@@ -1,0 +1,135 @@
+[gd_resource type="Theme" load_steps=15 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buttons/blood_normal.svg" id="blood_normal"]
+[ext_resource type="Texture2D" path="res://assets/buttons/blood_hover.svg" id="blood_hover"]
+[ext_resource type="Texture2D" path="res://assets/buttons/blood_pressed.svg" id="blood_pressed"]
+[ext_resource type="Texture2D" path="res://assets/buttons/blood_disabled.svg" id="blood_disabled"]
+
+[sub_resource type="SystemFont" id="font"]
+font_names = PackedStringArray("Consolas", "Lucida Console", "Courier New", "monospace")
+antialiasing = 0
+
+[sub_resource type="StyleBoxTexture" id="blood_normal_box"]
+content_margin_left = 27.0
+content_margin_top = 12.0
+content_margin_right = 27.0
+content_margin_bottom = 12.0
+texture = ExtResource("blood_normal")
+texture_margin_left = 27.0
+texture_margin_top = 18.0
+texture_margin_right = 27.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="blood_hover_box"]
+content_margin_left = 27.0
+content_margin_top = 12.0
+content_margin_right = 27.0
+content_margin_bottom = 12.0
+texture = ExtResource("blood_hover")
+texture_margin_left = 27.0
+texture_margin_top = 18.0
+texture_margin_right = 27.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="blood_pressed_box"]
+content_margin_left = 27.0
+content_margin_top = 12.0
+content_margin_right = 27.0
+content_margin_bottom = 12.0
+texture = ExtResource("blood_pressed")
+texture_margin_left = 27.0
+texture_margin_top = 18.0
+texture_margin_right = 27.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="blood_disabled_box"]
+content_margin_left = 27.0
+content_margin_top = 12.0
+content_margin_right = 27.0
+content_margin_bottom = 12.0
+texture = ExtResource("blood_disabled")
+texture_margin_left = 27.0
+texture_margin_top = 18.0
+texture_margin_right = 27.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxFlat" id="btn_focus"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.6, 0.2, 0.15, 1)
+
+[sub_resource type="StyleBoxFlat" id="edit_normal"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.03, 0.03, 0.03, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.3, 0.28, 0.25, 1)
+
+[sub_resource type="StyleBoxFlat" id="edit_focus"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.85, 0.12, 0.1, 1)
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+content_margin_left = 18.0
+content_margin_top = 18.0
+content_margin_right = 18.0
+content_margin_bottom = 18.0
+bg_color = Color(0.03, 0.03, 0.03, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.25, 0.08, 0.06, 1)
+
+[sub_resource type="StyleBoxFlat" id="scroll"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0, 0, 0, 0.4)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.15, 0.15, 0.15, 1)
+
+[resource]
+default_font = SubResource("font")
+default_font_size = 18
+Button/colors/font_color = Color(0.88, 0.85, 0.78, 1)
+Button/colors/font_disabled_color = Color(0.4, 0.38, 0.36, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/styles/disabled = SubResource("blood_disabled_box")
+Button/styles/focus = SubResource("btn_focus")
+Button/styles/hover = SubResource("blood_hover_box")
+Button/styles/hover_pressed = SubResource("blood_pressed_box")
+Button/styles/normal = SubResource("blood_normal_box")
+Button/styles/pressed = SubResource("blood_pressed_box")
+Label/colors/font_color = Color(0.88, 0.85, 0.78, 1)
+Label/colors/font_outline_color = Color(0, 0, 0, 1)
+Label/constants/outline_size = 6
+LineEdit/colors/font_color = Color(0.88, 0.85, 0.78, 1)
+LineEdit/styles/focus = SubResource("edit_focus")
+LineEdit/styles/normal = SubResource("edit_normal")
+PanelContainer/styles/panel = SubResource("panel")
+ScrollContainer/styles/panel = SubResource("scroll")

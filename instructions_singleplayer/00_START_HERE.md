@@ -42,22 +42,22 @@ MENU ──NEW RUN──> RUN HUB ──PLAY──> 3D TABLE ──game over─�
 
 ```mermaid
 flowchart LR
-    Menu[menu.gd<br/>new run / continue / character] -->|Run.new_run| Run
-    subgraph Autoloads
-        Run[Run<br/>run.gd<br/>state machine + save]
-        Sfx[Sfx]
-        Cos[Cosmetics]
-    end
-    Run -->|creates| Game[CambioGame<br/>pure rules]
-    Run -->|creates| AI[CambioAI x N]
-    AI -->|reads| Game
-    Run -->|view dict + signals| Table[game.gd<br/>3D table]
-    Table -->|send_action| Run
-    Run -->|changed signal| Hub[run_screen.gd<br/>hub, shop, market]
-    Hub -->|buy / start_game| Run
-    Data[(RunData<br/>constants)] -.-> Run
-    Data -.-> AI
-    Data -.-> Hub
+	Menu[menu.gd<br/>new run / continue / character] -->|Run.new_run| Run
+	subgraph Autoloads
+		Run[Run<br/>run.gd<br/>state machine + save]
+		Sfx[Sfx]
+		Cos[Cosmetics]
+	end
+	Run -->|creates| Game[CambioGame<br/>pure rules]
+	Run -->|creates| AI[CambioAI x N]
+	AI -->|reads| Game
+	Run -->|view dict + signals| Table[game.gd<br/>3D table]
+	Table -->|send_action| Run
+	Run -->|changed signal| Hub[run_screen.gd<br/>hub, shop, market]
+	Hub -->|buy / start_game| Run
+	Data[(RunData<br/>constants)] -.-> Run
+	Data -.-> AI
+	Data -.-> Hub
 ```
 
 The core idea in Python terms:

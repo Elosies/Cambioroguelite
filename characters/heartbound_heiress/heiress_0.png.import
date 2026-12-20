@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtnku3q7sbqo7"
-path="res://.godot/imported/heiress_0.png-cb0837f9c23fe2b5e3d01aca0d143174.ctex"
+path.s3tc="res://.godot/imported/heiress_0.png-cb0837f9c23fe2b5e3d01aca0d143174.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f66d27ef09a169dba3098bea3e1bc831"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://characters/heartbound_heiress/heiress_0.png"
-dest_files=["res://.godot/imported/heiress_0.png-cb0837f9c23fe2b5e3d01aca0d143174.ctex"]
+dest_files=["res://.godot/imported/heiress_0.png-cb0837f9c23fe2b5e3d01aca0d143174.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
