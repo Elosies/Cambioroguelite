@@ -219,6 +219,8 @@ func _fill_slots() -> void:
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dl.custom_minimum_size = Vector2(240, 0)
 		info.add_child(dl)
+		if not d.tags.is_empty():
+			info.add_child(UiStyle.label(Content.tags_text(d.id), 11, Color(0.5, 0.6, 0.7)))
 		if can_sell:
 			var idx := i
 			row.add_child(UiStyle.button("SELL $%d" % Run.sell_value(i), func(): _err(Run.sell(idx)), 13))
@@ -357,12 +359,16 @@ func _offer_box(i: int, o: Dictionary) -> Control:
 			var d: Dictionary = Content.def(o.id)
 			title = d.name
 			kind = "%s %s" % [d.rarity, d.kind]
+			if not d.tags.is_empty():
+				kind += "  " + Content.tags_text(o.id)
 			desc = d.desc
 			color = RunData.RARITY_COLORS[d.rarity]
 		"spell":
 			var d: Dictionary = Content.def(o.id)
 			title = "Spell: " + d.name
 			kind = "%s spell - pick a card" % d.rarity
+			if not d.tags.is_empty():
+				kind += "  " + Content.tags_text(o.id)
 			desc = d.desc
 			color = d.color
 		"card":

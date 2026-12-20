@@ -27,6 +27,7 @@ var autopilot: CambioAI    # simulations: an AI plays the player seat
 var headless := false      # simulations: no scene changes, no delays
 
 var _events: Array = []
+var _in_gold_event := false  # gold_gained effects don't trigger gold_gained again
 var _rng := RandomNumberGenerator.new()
 var _timers := {}
 var _slams := {}
@@ -382,7 +383,7 @@ func use_item(index: int) -> String:
 	if effects.is_empty():
 		return "That isn't usable."
 	for e: Dictionary in effects:
-		if not Triggers.holds(e.get("if", ""), ctx):
+		if not Triggers.holds(e.get("if", ""), ctx, _build_stack(false), PLAYER):
 			return e.get("fail", "That isn't usable.")
 	_fire_item(id, "use", ctx)
 	s.slots.remove_at(index)
@@ -732,10 +733,13 @@ func _finish_phase(passed: bool) -> void:
 		var bonus := int(stat("phase_reward_bonus", 0))
 		if bonus > 0:
 			reward += bonus
+			var stk := _build_stack(false)
 			for id: String in s.slots:
 				for e: Dictionary in Content.def(id).get("effects", []):
 					if e.get("stat") == "phase_reward_bonus" and e.op == "add":
-						lines.append("%s: +$%d" % [Content.def(id).name, int(e.value)])
+						var shown := stk.effect_value(PLAYER, e)
+						if shown > 0:
+							lines.append("%s: +$%d" % [Content.def(id).name, shown])
 		_earn(reward)
 		title = "%s CLEARED" % RunData.PHASE_TITLES[phase_name()]
 		s.result = {"passed": true, "title": title, "lines": lines, "reward": reward, "gameover": false}
@@ -1010,9 +1014,14 @@ func _card_price(c: Dictionary) -> int:
 # =========================================================================
 
 func _earn(amount: int) -> void:
-	amount = int(stat("gold_gain", amount))
+	if amount > 0:
+		amount = int(stat("gold_gain", amount))
 	s.gold += amount
 	s.stats.gold_earned += amount
+	if amount > 0 and not _in_gold_event:
+		_in_gold_event = true
+		_fire("gold_gained", {"seat": PLAYER, "amount": amount})
+		_in_gold_event = false
 
 
 ## Fires a run-level trigger event against the current charms/cheats.
@@ -1047,10 +1056,13 @@ func _run_action(entry: Dictionary, ctx: Dictionary) -> void:
 			game.add_turns(PLAYER, int(e.get("value", 0)))
 		"gain_gold":
 			var value := int(e.get("value", 0))
+			if e.has("per"):
+				value *= _build_stack(phase_name() == "boss").per_count(int(entry.get("owner", PLAYER)), e.per)
+			var gained := int(stat("gold_gain", value)) if value > 0 else value
 			_earn(value)
 			if ctx.has("gains"):
 				var label: String = e.get("label", name)
-				ctx.gains[label] = int(ctx.gains.get(label, 0)) + int(stat("gold_gain", value))
+				ctx.gains[label] = int(ctx.gains.get(label, 0)) + gained
 			elif e.has("text"):
 				_events.append({"to": -1, "type": "log", "text": e.text.format({"source": name, "value": value})})
 		"reveal_random_opponent_card":

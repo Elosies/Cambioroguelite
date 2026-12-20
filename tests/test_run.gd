@@ -19,7 +19,7 @@ const CHARM_MODS := {
 	"lead_weight": {"score_offset": -2},
 	"cold_hands": {"red_king": 10},
 }
-const NON_MOD_SLOTS := ["double_agent", "midas", "sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
+const NON_MOD_SLOTS := ["double_agent", "midas", "sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer", "loose_change", "ledger", "informant"]
 ## Boss cheats that change the boss seat's mods (stage 1: turn cap 8).
 const BOSS_MODS := {
 	"overtime": {"turn_limit": 10},
@@ -40,13 +40,13 @@ const SNAPSHOT_RUNS := 8
 ## simulate_runs(SNAPSHOT_RUNS) with seeds SIM0.. - tied to Godot's RNG and hash.
 const SNAPSHOT := [
 	"SIM0: stage=1 won=false lives=0 gold=4 slots=[] deck=52 stats={ \"games\": 3, \"wins\": 0, \"matches\": 0, \"misses\": 1, \"cambios\": 0, \"gold_earned\": 0, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 0, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM1: stage=3 won=false lives=0 gold=38 slots=[\"golden_touch\", \"hourglass\", \"cold_hands\", \"sticky_fingers\", \"third_eye\"] deck=53 stats={ \"games\": 24, \"wins\": 7, \"matches\": 20, \"misses\": 0, \"cambios\": 13, \"gold_earned\": 109, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 13, \"spells\": 5, \"lives_lost\": 1 }",
-	"SIM2: stage=3 won=false lives=0 gold=32 slots=[\"spyglass\", \"lead_weight\", \"sticky_fingers\", \"hourglass\", \"cold_hands\"] deck=50 stats={ \"games\": 29, \"wins\": 12, \"matches\": 21, \"misses\": 6, \"cambios\": 11, \"gold_earned\": 92, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 10, \"spells\": 5, \"lives_lost\": 1 }",
+	"SIM1: stage=3 won=false lives=0 gold=58 slots=[\"lead_weight\", \"hourglass\", \"loose_change\", \"sticky_fingers\", \"third_eye\"] deck=54 stats={ \"games\": 28, \"wins\": 12, \"matches\": 21, \"misses\": 0, \"cambios\": 17, \"gold_earned\": 128, \"best_score\": 0, \"bosses\": 2, \"items_used\": 0, \"bought\": 13, \"spells\": 4, \"lives_lost\": 1 }",
+	"SIM2: stage=1 won=false lives=0 gold=7 slots=[\"second_wind\", \"loose_change\"] deck=52 stats={ \"games\": 9, \"wins\": 2, \"matches\": 8, \"misses\": 2, \"cambios\": 0, \"gold_earned\": 17, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
 	"SIM3: stage=1 won=false lives=0 gold=5 slots=[\"sticky_fingers\", \"piggy_bank\"] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 2, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 9, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM4: stage=5 won=false lives=0 gold=170 slots=[\"iron_gut\", \"hourglass\", \"sticky_fingers\", \"coupon\", \"piggy_bank\"] deck=55 stats={ \"games\": 45, \"wins\": 22, \"matches\": 41, \"misses\": 3, \"cambios\": 28, \"gold_earned\": 269, \"best_score\": 1, \"bosses\": 4, \"items_used\": 0, \"bought\": 21, \"spells\": 11, \"lives_lost\": 1 }",
+	"SIM4: stage=4 won=false lives=0 gold=126 slots=[\"iron_gut\", \"hourglass\", \"sticky_fingers\", \"ledger\", \"coupon\"] deck=53 stats={ \"games\": 38, \"wins\": 19, \"matches\": 34, \"misses\": 3, \"cambios\": 21, \"gold_earned\": 199, \"best_score\": -1, \"bosses\": 3, \"items_used\": 0, \"bought\": 15, \"spells\": 7, \"lives_lost\": 1 }",
 	"SIM5: stage=2 won=false lives=0 gold=1 slots=[\"third_eye\", \"coupon\", \"piggy_bank\"] deck=54 stats={ \"games\": 13, \"wins\": 4, \"matches\": 7, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 24, \"best_score\": 6, \"bosses\": 1, \"items_used\": 0, \"bought\": 7, \"spells\": 2, \"lives_lost\": 1 }",
-	"SIM6: stage=2 won=false lives=0 gold=0 slots=[\"third_eye\", \"iron_gut\", \"lead_weight\"] deck=52 stats={ \"games\": 12, \"wins\": 4, \"matches\": 12, \"misses\": 0, \"cambios\": 4, \"gold_earned\": 29, \"best_score\": 0, \"bosses\": 1, \"items_used\": 0, \"bought\": 6, \"spells\": 2, \"lives_lost\": 1 }",
-	"SIM7: stage=1 won=false lives=0 gold=5 slots=[] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 3, \"misses\": 0, \"cambios\": 1, \"gold_earned\": 9, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM6: stage=7 won=false lives=0 gold=231 slots=[\"third_eye\", \"iron_gut\", \"hourglass\", \"golden_touch\", \"sticky_fingers\"] deck=60 stats={ \"games\": 67, \"wins\": 31, \"matches\": 65, \"misses\": 2, \"cambios\": 44, \"gold_earned\": 383, \"best_score\": -1, \"bosses\": 6, \"items_used\": 0, \"bought\": 32, \"spells\": 17, \"lives_lost\": 1 }",
+	"SIM7: stage=1 won=false lives=0 gold=7 slots=[\"informant\"] deck=52 stats={ \"games\": 4, \"wins\": 0, \"matches\": 3, \"misses\": 0, \"cambios\": 1, \"gold_earned\": 9, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
 ]
 
 var failures := 0
@@ -70,6 +70,7 @@ func _init() -> void:
 	test_charm_mods()
 	test_stage_mods()
 	test_phase_rewards_and_failure()
+	test_synergies()
 	test_spyglass()
 	test_items()
 	test_shop_rules()
@@ -125,10 +126,10 @@ func test_turn_limit() -> void:
 
 
 func test_content_registry() -> void:
-	var counts := {"charm": 15, "item": 3, "instant": 1, "spell": 6, "cheat": 12, "boss": 9}
+	var counts := {"charm": 18, "item": 3, "instant": 1, "spell": 6, "cheat": 12, "boss": 9}
 	for type in counts:
 		check(Content.ids(type).size() == counts[type], "registry has %d %s entries" % [counts[type], type])
-	check(Content.shop_ids().size() == 19 and Content.shop_ids()[0] == "hourglass" and Content.shop_ids()[18] == "heart", "shop ids keep declaration order")
+	check(Content.shop_ids().size() == 22 and Content.shop_ids()[0] == "hourglass" and Content.shop_ids()[21] == "heart", "shop ids keep declaration order")
 	var seen := {}
 	for type in counts:
 		for id in Content.ids(type):
@@ -539,6 +540,69 @@ func _spied_cards(run) -> int:
 		if e.type == "reveal" and run.game.find_owner(e.card) != 0:
 			n += 1
 	return n
+
+
+## Synergy examples: Loose Change (shared gold_gain), Ledger (per tag), Informant (peek chain + tag_count).
+func test_synergies() -> void:
+	var run = _mk_run()
+	var gold: int = run.s.gold
+	run._earn(2)
+	check(run.s.gold == gold + 2, "no gold_gain effect: earn is unchanged")
+	run.s.slots = ["loose_change"]
+	gold = run.s.gold
+	run._earn(2)
+	run._earn(0)
+	check(run.s.gold == gold + 3 and run.s.stats.gold_earned == 5, "loose change: +$1 per gain, none for $0")
+	run.s.slots = ["loose_change", "sticky_fingers"]
+	gold = run.s.gold
+	_track_match(run, 0, true)
+	check(run.s.gold == gold + 2, "loose change boosts sticky fingers")
+	run.s.slots = ["loose_change", "golden_touch"]
+	run.s.progress.scores = [10, 10, 10]
+	gold = run.s.gold
+	run._finish_phase(true)
+	check(run.s.result.reward == 9 and run.s.gold == gold + 10, "loose change boosts the phase reward (golden touch included)")
+	run.s.slots = ["loose_change"]
+	run.s.gold = 20
+	run.open_shop()
+	check(run.s.gold == 20 + run.s.shop.interest + 1, "loose change boosts interest")
+	# Ledger: +$1 per economy charm on a phase clear.
+	run.s.slots = ["ledger", "piggy_bank", "hourglass"]
+	run.s.progress.scores = [10, 10, 10]
+	gold = run.s.gold
+	run._finish_phase(true)
+	check(run.s.result.reward == 8 and run.s.gold == gold + 8, "ledger: 2 economy charms -> +$2 (reward %d)" % run.s.result.reward)
+	check("Ledger: +$2" in run.s.result.lines, "ledger shows its scaled bonus")
+	run.s.slots = ["ledger", "golden_touch", "coupon", "piggy_bank"]
+	check(run.stat("phase_reward_bonus", 0) == 4 + 3, "ledger scales with every economy charm")
+	# Informant: a card-ability peek pays $1, but only with 2+ vision charms.
+	run.s.slots = ["informant"]
+	gold = run.s.gold
+	_track_peek(run)
+	check(run.s.gold == gold, "informant alone does nothing")
+	run.s.slots = ["informant", "third_eye"]
+	_track_peek(run)
+	check(run.s.gold == gold + 1, "informant: peek pays $1 with 2 vision charms")
+	run.s.slots = ["informant", "third_eye", "loose_change"]
+	gold = run.s.gold
+	_track_peek(run)
+	check(run.s.gold == gold + 2, "peek -> gain_gold chains into gold_gain")
+	# gold_gained is fired once per gain and does not loop.
+	check(not run._in_gold_event, "gold event flag is reset")
+	run.queue_free()
+
+
+func _track_peek(run) -> void:
+	var g := G.new(["P", "AI"], 77, [{}, {}], run._build_stack(false))
+	g.start([], 0)
+	_play(g)
+	var mine: Array = g._cards_of(0)
+	g.current = 0
+	g.turn_state = G.Turn.PEEK_OWN
+	g.events.clear()
+	g.ability_peek(0, mine[0])
+	for e: Dictionary in g.events:
+		run._track(e)
 
 
 func test_spyglass() -> void:

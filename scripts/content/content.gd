@@ -33,6 +33,11 @@ static func shop_ids() -> Array:
 	return ids("charm") + ids("item") + ids("instant")
 
 
+## Tags of one content as display text, e.g. "#economy #match" ("" if untagged).
+static func tags_text(id: String) -> String:
+	return " ".join(def(id).tags.map(func(t: String) -> String: return "#" + t))
+
+
 static func with_tag(tag: String) -> Array:
 	_ensure()
 	var out: Array = []

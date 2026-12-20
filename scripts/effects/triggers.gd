@@ -4,15 +4,19 @@ extends RefCounted
 ##
 ## A trigger effect is a Dictionary:
 ##   {"on": "match_success", "who": "owner", "if": "card_foreign", "do": "gain_gold", "value": 1}
-## "on"      event name; fired by CambioGame (match_success, card_discarded, card_given)
+## "on"      event name; fired by CambioGame (match_success, card_discarded, card_given, peek)
 ##           or by the Run (game_start, game_end, life_lost, gold_gained, use, purchase).
+##           gold_gained {seat, amount} fires after a gold gain, but not for gains caused by
+##           a gold_gained effect (no loops).
 ##           "use" (consumable items) and "purchase" (instants) only fire for the item itself;
 ##           for "use" an "if" that fails aborts the use with the effect's "fail" message.
 ## "who"     "owner" (default): the acting seat is the source's owner; "enemy": it is not; "any".
 ##           The owner of a charm/cheat is its stack owner, of a spell the card's owner.
-## "if"      optional condition: card_foreign, has_opponents, has_turn_limit.
+## "if"      optional condition: card_foreign, has_opponents, has_turn_limit, or a count
+##           condition such as "tag_count(economy) >= 3" (sources of the effect's owner).
 ## "do"      action name, interpreted by whoever fires the event; other keys ("value", "text",
 ##           "label", ...) are the action's parameters. "priority" orders the effects (default 0).
+##           "per": "tag:economy" multiplies gain_gold's value by the owner's tag count.
 ##
 ## Event ctx: {seat: acting seat, card?: card id, card_owner?, holder?, opponents?, depth?}.
 ## Effects come from the EffectStack (charms, cheats) and from the spell of ctx.card.
@@ -32,7 +36,7 @@ static func matching(on: String, ctx: Dictionary, stack: EffectStack, spell: Str
 				entries.append({"effect": e, "owner": owner, "source": spell, "priority": int(e.get("priority", 0)), "order": (1 << 30) + entries.size()})
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.order < b.order if a.priority == b.priority else a.priority < b.priority)
-	return entries.filter(func(en: Dictionary) -> bool: return _fires(en, ctx))
+	return entries.filter(func(en: Dictionary) -> bool: return _fires(en, ctx, stack))
 
 
 ## Runs `act(entry, ctx)` for every effect of event `on` that fires. `act` may call fire()
@@ -53,7 +57,7 @@ static func child(ctx: Dictionary, extra: Dictionary = {}) -> Dictionary:
 	return c
 
 
-static func _fires(entry: Dictionary, ctx: Dictionary) -> bool:
+static func _fires(entry: Dictionary, ctx: Dictionary, stack: EffectStack) -> bool:
 	var e: Dictionary = entry.effect
 	var seat: int = ctx.get("seat", -1)
 	match e.get("who", "owner"):
@@ -68,11 +72,17 @@ static func _fires(entry: Dictionary, ctx: Dictionary) -> bool:
 		_:
 			push_error("Triggers: unknown who '%s'" % e.who)
 			return false
-	return holds(e.get("if", ""), ctx)
+	return holds(e.get("if", ""), ctx, stack, entry.owner)
 
 
-## Whether condition `cond` ("" = always) holds for `ctx`.
-static func holds(cond: String, ctx: Dictionary) -> bool:
+## Whether condition `cond` ("" = always) holds for `ctx`. Count conditions
+## ("tag_count(economy) >= 3") need the `stack` and the `owner` seat whose sources are counted.
+static func holds(cond: String, ctx: Dictionary, stack: EffectStack = null, owner: int = -1) -> bool:
+	if EffectStack.is_count_condition(cond):
+		if stack == null:
+			push_error("Triggers: condition '%s' needs an effect stack" % cond)
+			return false
+		return stack.holds(owner, cond)
 	match cond:
 		"":
 			return true

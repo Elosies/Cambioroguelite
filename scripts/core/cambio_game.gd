@@ -239,6 +239,9 @@ func ability_peek(seat: int, card_id: int) -> String:
 	_reveal(card_id, [seat])
 	if owner != seat:
 		events.append({"to": -1, "type": "spied", "seat": seat, "card": card_id})
+	var ctx := {"seat": seat, "holder": owner}
+	_fire("peek", ctx)
+	_log_lines(ctx)
 	_finish_turn()
 	return ""
 

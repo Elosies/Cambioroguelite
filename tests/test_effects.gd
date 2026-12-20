@@ -17,6 +17,7 @@ func _init() -> void:
 	test_clamp_and_flags()
 	test_legacy_cases()
 	test_triggers()
+	test_synergies()
 	print("RESULT: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -48,6 +49,47 @@ func test_triggers() -> void:
 	var count := [0]
 	Triggers.fire("match_success", {"seat": 0}, chain, func(entry: Dictionary, ctx: Dictionary) -> void: _chain(chain, count, entry, ctx))
 	check(count[0] == Triggers.MAX_DEPTH + 1, "chain is cut off by the depth limit (%d calls)" % count[0])
+
+
+func test_synergies() -> void:
+	var st := ES.new()
+	st.add_source(0, Content.def("ledger").effects, "ledger")
+	check(st.tag_count(0, "economy") == 1 and st.tag_count(1, "economy") == 0, "tag_count counts owned sources per seat")
+	check(st.stat(0, "phase_reward_bonus", 0) == 1, "per tag: ledger counts itself")
+	st.add_source(0, Content.def("piggy_bank").effects, "piggy_bank")
+	st.add_source(0, Content.def("sticky_fingers").effects, "sticky_fingers")
+	st.add_source(0, Content.def("open_book").effects, "open_book")
+	st.add_source(1, Content.def("coupon").effects, "coupon")
+	check(st.tag_count(0, "economy") == 3 and st.tag_count(0, "vision") == 0, "tag_count ignores stage mods and other seats")
+	check(st.stat(0, "phase_reward_bonus", 0) == 3, "per tag scales with the count")
+	st.add_source(0, Content.def("golden_touch").effects, "golden_touch")
+	check(st.stat(0, "phase_reward_bonus", 0) == 4 + 3, "per effect stacks with plain effects")
+	st.add_source(0, Content.def("piggy_bank").effects, "piggy_bank")
+	check(st.tag_count(0, "economy") == 5, "duplicates count each time")
+	# mul: value^n, zero count leaves the value alone; set ignores per.
+	var m := ES.new()
+	m.add_source(0, [_fx("x", "mul", 2, {"per": "tag:vision"})], "oracle")
+	check(m.stat(0, "x", 3) == 6, "per mul: 2^1")
+	m.add_source(0, [_fx("y", "mul", 2, {"per": "tag:nothing"}), _fx("y", "set", 5, {"per": "tag:nothing"})], "oracle")
+	check(m.stat(0, "y", 3) == 5, "per mul with count 0 is skipped, set ignores per")
+	# if: count conditions on stat effects, all comparison ops.
+	var c := ES.new()
+	c.add_source(0, [_fx("z", "add", 1, {"if": "tag_count(economy) >= 2"}), _fx("w", "add", 1, {"if": "tag_count(economy) == 1"})], "sticky_fingers")
+	check(c.stat(0, "z", 0) == 0 and c.stat(0, "w", 0) == 1, "if count: >= fails, == holds")
+	c.add_source(0, [], "coupon")
+	check(c.stat(0, "z", 0) == 1 and c.stat(0, "w", 0) == 0, "if count re-evaluates with the stack")
+	for cond: String in ["tag_count(economy) > 1", "tag_count(economy) <= 2", "tag_count(economy) < 3", "tag_count(economy) != 1"]:
+		check(c.holds(0, cond), cond)
+	check(not c.holds(0, "tag_count(economy) > 2") and not c.holds(0, "tag_count(vision) >= 1"), "count conditions that fail")
+	# Triggers: tag_count in "if" uses the effect owner's stack.
+	var t := ES.new()
+	t.add_source(0, Content.def("informant").effects, "informant")
+	var fires := func(seat := 0) -> int:
+		return Triggers.matching("peek", {"seat": seat, "holder": 1}, t).size()
+	check(fires.call() == 0, "informant alone (1 vision charm) does not fire")
+	t.add_source(0, Content.def("third_eye").effects, "third_eye")
+	check(fires.call() == 1 and fires.call(1) == 0, "informant fires with 2 vision charms, only for its owner")
+	check(Triggers.holds("tag_count(vision) >= 2", {}, t, 0) and not Triggers.holds("tag_count(vision) >= 2", {}, t, 1), "Triggers.holds takes stack and owner")
 
 
 func _chain(st: ES, count: Array, _entry: Dictionary, ctx: Dictionary) -> void:
