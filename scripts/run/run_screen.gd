@@ -10,6 +10,7 @@ var track: HBoxContainer
 var main: VBoxContainer
 var slots_box: VBoxContainer
 var boss_box: VBoxContainer
+var _stage_effects_box: VBoxContainer
 var deck_btn: Button
 var deck_overlay: PanelContainer
 var deck_title: Label
@@ -106,6 +107,7 @@ func _build_ui() -> void:
 	side.add_theme_constant_override("separation", 12)
 	body.add_child(side)
 	slots_box = _panel(side)
+	_stage_effects_box = _panel(side)
 	boss_box = _panel(side)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -159,6 +161,7 @@ func _refresh() -> void:
 	_fill_track()
 	_fill_slots()
 	_fill_boss()
+	_fill_stage_effects()
 	for c in main.get_children():
 		c.queue_free()
 	match s.screen:
@@ -216,9 +219,27 @@ func _fill_slots() -> void:
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dl.custom_minimum_size = Vector2(240, 0)
 		info.add_child(dl)
+		if not d.tags.is_empty():
+			info.add_child(UiStyle.label(Content.tags_text(d.id), 11, Color(0.5, 0.6, 0.7)))
 		if can_sell:
 			var idx := i
 			row.add_child(UiStyle.button("SELL $%d" % Run.sell_value(i), func(): _err(Run.sell(idx)), 13))
+
+
+func _fill_stage_effects() -> void:
+	for c in _stage_effects_box.get_children():
+		c.queue_free()
+	var ids: Array = Run.s.get("stage_mods", [])
+	_stage_effects_box.get_parent().visible = not ids.is_empty()
+	if ids.is_empty():
+		return
+	_stage_effects_box.add_child(UiStyle.label("STAGE EFFECT", 15, UiStyle.DIM))
+	for id: String in ids:
+		var d: Dictionary = Content.def(id)
+		var l := UiStyle.label("• %s: %s" % [d.name, d.desc], 13, UiStyle.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(300, 0)
+		_stage_effects_box.add_child(l)
 
 
 func _fill_boss() -> void:
@@ -338,12 +359,16 @@ func _offer_box(i: int, o: Dictionary) -> Control:
 			var d: Dictionary = Content.def(o.id)
 			title = d.name
 			kind = "%s %s" % [d.rarity, d.kind]
+			if not d.tags.is_empty():
+				kind += "  " + Content.tags_text(o.id)
 			desc = d.desc
 			color = RunData.RARITY_COLORS[d.rarity]
 		"spell":
 			var d: Dictionary = Content.def(o.id)
 			title = "Spell: " + d.name
 			kind = "%s spell - pick a card" % d.rarity
+			if not d.tags.is_empty():
+				kind += "  " + Content.tags_text(o.id)
 			desc = d.desc
 			color = d.color
 		"card":

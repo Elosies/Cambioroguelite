@@ -145,7 +145,19 @@ Comparing the same stage with and without cheats tells you how much each cheat i
 & $g --headless --path . --script res://tests/calibrate_run.gd -- --trials=40 --stages=4 --phase=2 --cheat=peek
 ```
 
-## 14.4 The knobs: all in `run_data.gd`
+To measure what a **charm, item, spell or stage effect** is worth, use the on/off comparison. It simulates every phase twice (without and with the content) on the same seeds:
+
+```powershell
+& $g --headless --path . --script res://tests/calibrate_run.gd -- --trials=40 --stages=4 --compare=hourglass,midas
+```
+
+```
+stage  4 hourglass [charm    ]  qualifier  90% -> 100% (+10)  tourney  40% ->  50% (+10)  boss  60% ->  60% (+0)  solo avg 7.1 -> 6.5 (-0.6)
+```
+
+(10 trials, so noisy.) Details: Chapter 5.9.
+
+## 14.4 The knobs: mostly data under `scripts/content/` and `run_data.gd`
 
 Everything you tune is in one file (Chapter 5). The main knobs:
 
@@ -156,7 +168,7 @@ Everything you tune is in one file (Chapter 5). The main knobs:
 | `turn_cap(stage)` 8 → 7 → 6 | difficulty function | fewer turns = less time to fix a bad hand |
 | `boss_cheat_count(stage)` | difficulty function | more cheats on later bosses |
 | `START_GOLD`, `START_LIVES` | constants | a more forgiving start |
-| `price` in `SHOP_ITEMS` / `SPELLS` | data | cheaper = more power per run |
+| `price` of charms, items and spells in `scripts/content/` | data | cheaper = more power per run |
 | gold rewards in `Run._finish_phase` | run.gd (Ch. 9) | more gold = stronger builds |
 
 A good loop:

@@ -2,13 +2,23 @@ class_name ScoreRules
 extends RefCounted
 ## Interprets the scoring hooks ("score_card", "score_hand") of an EffectStack.
 ##
-## score_card ctx: {rank, suit, holder, spell_owner}; actions set_value / mul_value / add_value.
+## score_card ctx: {rank, suit, holder, card_owner}; actions set_value / mul_value / add_value.
 ## score_hand ctx: {suits: Array of suits in hand, holder}; action set_score.
 ## Conditions ("if"): holder_is_enemy, card_is_king, card_not_suit (+"suit"),
 ## hand_all_suit (+"suit", hand must not be empty). No "if" = always.
 
 const ON_CARD := "score_card"
 const ON_HAND := "score_hand"
+
+## Valid names, the single source of truth for ContentValidator and the docs.
+const CARD_ACTIONS := ["set_value", "mul_value", "add_value"]
+const HAND_ACTIONS := ["set_score"]
+const CARD_CONDITIONS := ["holder_is_enemy", "card_is_king", "card_not_suit"]
+const HAND_CONDITIONS := ["hand_all_suit"]
+## Conditions that read the effect's "suit".
+const SUIT_CONDITIONS := ["card_not_suit", "hand_all_suit"]
+## Keys allowed in a hook effect ("target" like stat effects, no "who").
+const KEYS := ["on", "if", "do", "value", "priority", "target", "suit"]
 
 
 ## Hooks for one card: the holder's stack hooks plus the effects of the card's own spell.
@@ -53,7 +63,7 @@ static func _holds(e: Dictionary, ctx: Dictionary) -> bool:
 		"":
 			return true
 		"holder_is_enemy":
-			return ctx.spell_owner != -1 and ctx.holder != ctx.spell_owner
+			return ctx.card_owner != -1 and ctx.holder != ctx.card_owner
 		"card_is_king":
 			return ctx.rank == 13
 		"card_not_suit":

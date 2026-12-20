@@ -1,4 +1,4 @@
-# Chapter 3 — The Rules Engine (with singleplayer hooks)
+# Chapter 3 â€” The Rules Engine (with singleplayer hooks)
 
 Matches file: `scripts/core/cambio_game.gd`
 
@@ -23,7 +23,7 @@ assert(g.draw_deck(0) == "")
 The base rules (deal, peek, draw, swap, 7/8 abilities, matching, Cambio, scoring) are the same as in multiplayer.
 Follow the original chapter step by step:
 
-> **[`../instructions/03_rules_engine.md`](../instructions/03_rules_engine.md)**, sections 3.1–3.9.
+> **[`../instructions/03_rules_engine.md`](../instructions/03_rules_engine.md)**, sections 3.1â€“3.9.
 
 Things you can **ignore** there for singleplayer:
 * "a malicious client could send anything". Validating every action is still good practice, because it also catches AI bugs.
@@ -38,38 +38,47 @@ Charms (yours) and cheats (the boss's) all change rules **for one seat**:
 "you get 2 more turns", "the boss never takes penalty cards", "your red kings count 10".
 
 Writing `if has_charm("hourglass")` inside the rules would tie the rules engine to the shop.
-Instead the engine only knows a small dictionary of **generic knobs**, one per seat:
+Instead the engine only knows two generic things, and **neither mentions a charm**:
+
+1. a small dictionary of **knobs** per seat (`mods`), and
+2. an **`EffectStack`** (`scripts/effects/effect_stack.gd`) that holds the *effects* of every charm, item, spell,
+   cheat and stage effect in play, and answers questions such as "what is this seat's `turn_limit`?".
 
 ```gdscript
-## Per-seat rule modifiers (charms, boss cheats). Multiplayer uses the defaults.
+## Per-seat rule modifiers (charms, boss cheats, stage effects). Multiplayer uses the defaults.
 const DEFAULT_MODS := {
 	"hand_size": HAND_SIZE,
 	"peeks": INITIAL_PEEKS,
 	"turn_limit": 0,        # turns this seat gets per round; 0 = unlimited
 	"no_penalty": false,    # wrong matches cost no penalty card
 	"red_king": 20,         # value of red kings in this seat's hand
-	"midas": false,         # every king in this seat's hand is worth -1
 	"score_offset": 0,      # added to this seat's final score
-	"free_give": false,     # matching someone else's card doesn't cost a card
 }
 ```
 
-`Run` translates charms into knobs (Chapter 8.3). The engine never hears the word "charm".
+Those six keys are the whole list of game-rule stats. Everything else the old code had as a knob
+(`midas`, `free_give`) is now a **trigger or hook effect** in the content data (Chapter 5.7): Midas is
+`{"on": "score_card", "if": "card_is_king", "do": "set_value", "value": -1}`, Double Agent is
+`{"on": "match_success", "if": "card_foreign", "do": "waive_give"}`.
+
+`Run` builds the stack from the data and resolves the knobs through it (Chapter 8.3). The engine never hears the word "charm".
 
 ```mermaid
 flowchart LR
-    Charms[hourglass, iron_gut...] --> PM[Run._player_mods]
-    Cheats[overtime, slippery...] --> BM[Run._boss_mods]
-    PM --> Mods["seat_mods = [{turn_limit: 10}, {no_penalty: true}]"]
-    BM --> Mods
-    Mods --> CG[CambioGame.new names, seed, seat_mods]
+    Data["Content data<br/>(charms, cheats, stage mods)"] --> ES[Run._build_stack: EffectStack]
+    ES --> SM["Run._seat_mods: stat() per seat"]
+    SM --> Mods["seat_mods = [{turn_limit: 10}, {no_penalty: true}]"]
+    Mods --> CG["CambioGame.new(names, seed, seat_mods, stack)"]
+    ES --> CG
 ```
 
-The constructor merges each seat's overrides on top of the defaults:
+The constructor merges each seat's overrides on top of the defaults and keeps the stack for hooks and triggers:
 
 ```gdscript
-func _init(player_names: Array, rng_seed: int = 0, seat_mods: Array = []) -> void:
+func _init(player_names: Array, rng_seed: int = 0, seat_mods: Array = [], effect_stack: EffectStack = null) -> void:
 	names = player_names.duplicate()
+	if effect_stack != null:
+		effects = effect_stack
 	if rng_seed == 0:
 		_rng.randomize()
 	else:
@@ -93,13 +102,17 @@ Add these new state fields next to the original ones:
 
 ```gdscript
 var mods: Array = []             # per seat: DEFAULT_MODS merged with overrides
+var effects: EffectStack = EffectStack.new() # hook effects (scoring) and triggers of charms/cheats
 var turns_taken: Array = []      # per seat
 var extra_turns: Array = []      # per seat, granted mid-round (Sand Timer)
 var bonus: Array = []            # per seat score adjustments from spells
 var free_peeks: Array = []       # per seat {"own": n, "other": n} from items
 var stuck := {}                  # card id -> true: anchored, can't leave its hand
-var spell_owner := -1            # seat whose anchor/thorn spells apply (the player)
 ```
+
+Who a spell "belongs to" is stored on the card itself: `cards[id].owner` is the seat the card came from
+(`start(deck, deck_owner)` stamps the deck's cards, a card moved to another hand keeps its owner; -1 = nobody). Spell effects use it as the effect's owner,
+so Anchor and Thorn only work for the player's own deck cards. There is no global `spell_owner` any more.
 
 `stuck` is a dict used as a **set**. GDScript has no `set` type, so `{id: true}` plus `.has(id)` is the usual replacement.
 
@@ -206,44 +219,53 @@ func add_turns(seat: int, amount: int) -> void:
 ## 3.5 Scoring with mods and spells
 
 The original `hand_score` adds up `point_value(rank, suit)`. Now each card's value can depend on
-**who holds it** (Midas, Cold Hands, Thorn):
+**who holds it** (Midas, Cold Hands, Thorn). The value goes through two steps: the `red_king` mod, then the
+**`score_card` hooks** of the EffectStack (charms, cheats and the card's own spell):
 
 ```gdscript
 func hand_score(seat: int) -> int:
+	var held := _cards_of(seat)
 	var total: int = mods[seat].score_offset + bonus[seat]
-	for id in _cards_of(seat):
+	for id in held:
 		total += card_value(id, seat)
-	return total
+	var suits: Array = held.map(func(id): return cards[id].suit)
+	return ScoreRules.apply_hand(total, {"suits": suits, "holder": seat}, effects.hooks(ScoreRules.ON_HAND, seat))
 
 
 ## What a card is worth while `holder` has it, including charms and spells.
 func card_value(id: int, holder: int) -> int:
 	var c: Dictionary = cards[id]
-	var m: Dictionary = mods[holder]
-	var v := point_value(c.rank, c.suit)
-	if c.get("spell", "") == "hollow":
-		v = 0
-	elif c.rank == 13:
-		if m.midas:
-			v = -1
-		elif v == 20:
-			v = m.red_king
-	if c.get("spell", "") == "thorn" and spell_owner != -1 and holder != spell_owner:
-		v += 5
-	return v
+	return score_card(c.rank, c.suit, c.get("spell", ""), holder, c.get("owner", -1))
+
+
+func score_card(rank: int, suit: int, spell: String, holder: int, owner: int = -1) -> int:
+	var v := point_value(rank, suit)
+	if rank == 13 and v == 20:
+		v = mods[holder].red_king
+	var ctx := {"rank": rank, "suit": suit, "holder": holder, "card_owner": owner}
+	return ScoreRules.apply_card(v, ctx, ScoreRules.card_hooks(effects, holder, spell))
 ```
+
+`ScoreRules` (`scripts/effects/score_rules.gd`) runs the hooks in ascending `priority` (ties: registration order,
+stack before the card's spell). Hollow is `{"on": "score_card", "do": "set_value", "value": 0, "priority": 110}`,
+Thorn is `{"on": "score_card", "if": "holder_is_enemy", "do": "add_value", "value": 5, "priority": 300}`.
+The full list of hook actions and conditions is in Chapter 5.7.
 
 ## 3.6 Spells inside the actions
 
-Each spell hooks into the action where it matters. These are one- or two-line changes in the original functions:
+Spells (and charms) that react to something *happening* are **triggers**: the engine calls
+`_fire(event, ctx, card_id)`, which hands the event to `Triggers.fire` together with the effects of the stack
+and of the card's spell. The engine itself only implements four rule actions in `_act`:
+`add_score`, `waive_give`, `peek_own`, `stick`. Any other action (e.g. `gain_gold`) goes out as an `"effect"` event
+and the `Run` executes it.
 
-| Spell | Where | Change |
+| Spell | Event (where it is fired) | Effect |
 |---|---|---|
-| `echo` | `discard_held` | `if rank == 7 or _spell(id) == "echo":` → peek own |
-| `bounty` | `attempt_match` (success) | `bonus[seat] -= 3` |
-| `anchor` | `give_card` | if the player gives it away: `stuck[card_id] = true` |
-| `hollow`, `thorn` | `card_value` | see 3.5 |
-| `golden` | **not in the engine** | `Run` pays gold at game end (Chapter 9) |
+| `echo` | `card_discarded` (`discard_held`) | `peek_own` â†’ the discarder may peek at one of their cards |
+| `bounty` | `match_success` (`attempt_match`) | `add_score -3` for whoever matched |
+| `anchor` | `card_given` (`give_card`) | `stick` â†’ `stuck[card_id] = true` |
+| `hollow`, `thorn` | `score_card` hook | see 3.5 |
+| `golden` | `game_end` (fired by `Run`, once per card still in a hand) | `gain_gold` |
 
 Anchored cards are blocked everywhere a card could move:
 
@@ -259,13 +281,17 @@ if stuck.has(card_id):
 	return "That card is anchored. Give another one."
 ```
 
-Two mods live in `attempt_match` too:
+Two more things live in `attempt_match`: the `no_penalty` mod (Iron Gut charm / Slippery cheat) and the
+`waive_give` action of `match_success` (Double Agent charm: matching someone else's card is free):
 
 ```gdscript
-elif mods[seat].free_give:          # Double Agent charm: matching someone else's card is free
+_fire("match_success", ctx, card_id)
+if owner == seat:
+	...
+elif ctx.get("waive_give", false):          # set by a "waive_give" effect
 	_log("%s matches %s's %s and owes nothing." % [...])
 ...
-if mods[seat].no_penalty:           # Iron Gut charm / Slippery cheat
+if mods[seat].no_penalty:
 	_log("%s misses the match but gets away with it." % names[seat])
 	return ""
 ```

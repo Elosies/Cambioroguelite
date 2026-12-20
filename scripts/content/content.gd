@@ -2,11 +2,16 @@ extends RefCounted
 class_name Content
 ## Central registry for all run content (charms, items, spells, cheats, bosses).
 ## Every definition gets `id`, `type` and `tags` filled in. `type` is one of
-## "charm", "item", "instant", "spell", "cheat", "boss". Ids are globally unique and
+## "charm", "item", "instant", "spell", "cheat", "stage_mod", "boss". Ids are globally unique and
 ## are what savegames store. Iteration order is declaration order (it drives RNG rolls).
 ## Note: GDScript can't have a static `get()` (clashes with Object.get), hence `def()`.
 
 static var _defs := {}
+
+## Valid tags (the "tags" of every content). Add new ones here; the validator rejects others.
+const TAGS := ["tempo", "vision", "defense", "match", "economy", "kings", "score", "curse", "hearts"]
+## Keys a content definition may have (`id` and `type` are filled in by the registry).
+const FIELDS := ["id", "type", "name", "kind", "rarity", "price", "tags", "desc", "effects", "color", "signature", "cheat", "cheats", "scene"]
 static var _ids_by_type := {}
 static var _bosses: Array = []
 
@@ -33,6 +38,11 @@ static func shop_ids() -> Array:
 	return ids("charm") + ids("item") + ids("instant")
 
 
+## Tags of one content as display text, e.g. "#economy #match" ("" if untagged).
+static func tags_text(id: String) -> String:
+	return " ".join(def(id).tags.map(func(t: String) -> String: return "#" + t))
+
+
 static func with_tag(tag: String) -> Array:
 	_ensure()
 	var out: Array = []
@@ -55,6 +65,7 @@ static func _ensure() -> void:
 	_register(ContentItems.DATA, "")
 	_register(ContentSpells.DATA, "spell")
 	_register(ContentCheats.DATA, "cheat")
+	_register(ContentStageMods.DATA, "stage_mod")
 	for b in ContentBosses.LIST:
 		var d: Dictionary = b.duplicate()
 		d.type = "boss"

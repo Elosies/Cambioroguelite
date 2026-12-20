@@ -57,7 +57,7 @@ All run progress lives in **one plain dictionary `s`**. Anything not in `s` is t
 s = {
     "seed_text": "K7PX2M", "stage": 1, "phase": 0, "attempt": 0,
     "lives": 1, "gold": 4,
-    "slots": ["hourglass", "peek_potion"],   # charm/item ids from RunData.SHOP_ITEMS
+    "slots": ["hourglass", "peek_potion"],   # charm/item ids from Content (scripts/content/)
     "deck": [{"rank": 5, "suit": 2, "spell": "bounty"}, ...],
     "boss_order": [3, 0, 7, ...], "boss": {"name": "The Dealer", "cheats": ["marked_deck"]},
     "progress": {...},            # per phase, see 7.5
@@ -89,7 +89,7 @@ func new_run(seed_text: String = "") -> void:
 		for i in 6:
 			seed_text += CHARS[r.randi_range(0, CHARS.length() - 1)]
 	_rng.seed = hash(seed_text)
-	var order: Array = range(RunData.BOSSES.size())
+	var order: Array = range(Content.bosses().size())
 	_shuffle(order)                               # boss order for this run
 	s = { ...see 7.2... }
 	active = true
@@ -220,21 +220,21 @@ func begin_phase() -> void:
 	changed.emit()
 ```
 
-**The boss** is built once per stage: its signature cheat plus random extra cheats on later stages:
+**The boss** is built once per stage: its signature cheat(s) plus random extra cheats on later stages (signature cheats of other bosses are never handed out):
 
 ```gdscript
 func _make_boss(stage: int) -> Dictionary:
 	var order: Array = s.boss_order
-	var b: Dictionary = RunData.BOSSES[order[(stage - 1) % order.size()]]
-	var cheats: Array = [b.cheat]
-	var pool: Array = RunData.CHEATS.keys().filter(func(c): return c != b.cheat)   # lambda, like Python
+	var b: Dictionary = Content.bosses()[order[(stage - 1) % order.size()]]
+	var cheats: Array = b.get("cheats", [b.get("cheat")]).duplicate()
+	var pool: Array = Content.ids("cheat").filter(func(c): return not cheats.has(c) and not Content.def(c).get("signature", false))   # lambda, like Python
 	_shuffle(pool)
-	for i in RunData.boss_cheat_count(stage) - 1:
+	for i in RunData.boss_cheat_count(stage) - cheats.size():
 		cheats.append(pool[i])
 	var title: String = b.name
 	if stage > RunData.FINAL_STAGE:           # endless: "The Dealer II"
 		title += " " + ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][mini(stage - RunData.FINAL_STAGE - 1, 7)]
-	return {"name": title, "cheats": cheats}
+	return {"name": title, "cheats": cheats, "scene": b.get("scene", "")}
 ```
 
 Small helpers turn the state into text for the UI: `phase_description()`, `progress_text()`,

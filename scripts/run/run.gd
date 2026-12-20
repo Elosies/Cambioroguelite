@@ -27,6 +27,7 @@ var autopilot: CambioAI    # simulations: an AI plays the player seat
 var headless := false      # simulations: no scene changes, no delays
 
 var _events: Array = []
+var _in_gold_event := false  # gold_gained effects don't trigger gold_gained again
 var _rng := RandomNumberGenerator.new()
 var _timers := {}
 var _slams := {}
@@ -169,7 +170,21 @@ func _setup_stage() -> void:
 	s.phase = 0
 	s.attempt = 0
 	s.boss = _make_boss(s.stage)
+	s.stage_mods = pick_stage_mods(s.seed_text, s.stage)
 	begin_phase()
+
+
+## Stage effects for `stage`, derived from the run seed alone (not from `_rng`, so rolling
+## them leaves every other random draw of the run untouched). One per stage, never the
+## same as the previous stage's.
+static func pick_stage_mods(seed_text: String, stage: int) -> Array:
+	var ids: Array = Content.ids("stage_mod")
+	if ids.is_empty():
+		return []
+	var i := absi(hash([seed_text, stage, "stage_mod"])) % ids.size()
+	if stage > 1 and i == absi(hash([seed_text, stage - 1, "stage_mod"])) % ids.size():
+		i = (i + 1) % ids.size()
+	return [ids[i]]
 
 
 func _make_boss(stage: int) -> Dictionary:
@@ -265,7 +280,6 @@ func start_game() -> void:
 	var game_index: int = s.progress.get("game", s.progress.get("round", s.progress.get("games", 0)))
 	var seed_val: int = absi(hash([s.seed_text, stage, s.phase, s.attempt, game_index])) + 1
 	game = CambioGame.new(names, seed_val, seat_mods, _build_stack(phase_name() == "boss"))
-	game.spell_owner = PLAYER
 	ais.clear()
 	for seat in range(1, names.size()):
 		var cheats: Array = s.boss.cheats if phase_name() == "boss" else []
@@ -273,12 +287,8 @@ func start_game() -> void:
 		ais[seat] = CambioAI.new(seat, personalities[seat], sk, cheats, seed_val + seat * 7919)
 	if autopilot:
 		autopilot = CambioAI.new(PLAYER, "shark", autopilot.skill, [], seed_val + 13)
-	game.start(s.deck)
-	if has_charm("spyglass") and names.size() > 1:
-		var pool: Array = []
-		for seat in range(1, names.size()):
-			pool.append_array(game._cards_of(seat))
-		game.reveal_card(pool[_rng.randi_range(0, pool.size() - 1)], PLAYER)
+	game.start(s.deck, PLAYER)
+	_fire("game_start", {"seat": PLAYER, "opponents": names.size() - 1})
 	in_game = true
 	_game_done = false
 	_used_items.clear()
@@ -306,8 +316,8 @@ func stat(name: String, base: Variant = 0) -> Variant:
 	return _build_stack(false).stat(PLAYER, name, base)
 
 
-## Registers the effects of the owned charms and (when `with_boss`) the boss
-## cheats. Single place where later sources (stage effects, synergies) hook in.
+## Registers the effects of the stage effects, owned charms and (when `with_boss`) the
+## boss cheats. Single place where later sources (synergies) hook in.
 func _build_stack(with_boss: bool) -> EffectStack:
 	var stack := EffectStack.new()
 	for src: Array in _effect_sources(with_boss):
@@ -317,6 +327,8 @@ func _build_stack(with_boss: bool) -> EffectStack:
 
 func _effect_sources(with_boss: bool) -> Array:
 	var sources: Array = []
+	for id: String in s.get("stage_mods", []):
+		sources.append([PLAYER, id])
 	for id: String in s.get("slots", []):
 		sources.append([PLAYER, id])
 	if with_boss:
@@ -366,21 +378,14 @@ func use_item(index: int) -> String:
 	if index < 0 or index >= s.slots.size():
 		return "No such item."
 	var id: String = s.slots[index]
-	match id:
-		"peek_potion":
-			game.grant_peek(PLAYER, "own")
-			game.events.append({"to": -1, "type": "log", "text": "You drink a Peek Potion. Click one of your cards to peek."})
-		"opera_glass":
-			if game.seat_count() < 2:
-				return "There's nobody to spy on."
-			game.grant_peek(PLAYER, "other")
-			game.events.append({"to": -1, "type": "log", "text": "Opera Glass ready. Click an opponent's card to peek."})
-		"sand_timer":
-			if game.turn_limit(PLAYER) <= 0:
-				return "No turn limit to extend."
-			game.add_turns(PLAYER, 3)
-		_:
-			return "That isn't usable."
+	var ctx := {"seat": PLAYER, "opponents": game.seat_count() - 1, "turn_limit": game.turn_limit(PLAYER)}
+	var effects: Array = _item_effects(id, "use")
+	if effects.is_empty():
+		return "That isn't usable."
+	for e: Dictionary in effects:
+		if not Triggers.holds(e.get("if", ""), ctx, _build_stack(false), PLAYER):
+			return e.get("fail", "That isn't usable.")
+	_fire_item(id, "use", ctx)
 	s.slots.remove_at(index)
 	_used_items.append(id)
 	s.stats.items_used += 1
@@ -548,14 +553,13 @@ func _track(e: Dictionary) -> void:
 			if e.seat == PLAYER:
 				if e.ok:
 					s.stats.matches += 1
-					if has_charm("sticky_fingers"):
-						_earn(1)
-						_events.append({"to": -1, "type": "log", "text": "Sticky Fingers: +$1."})
 				else:
 					s.stats.misses += 1
 		"cambio":
 			if e.seat == PLAYER:
 				s.stats.cambios += 1
+		"effect":
+			_run_action({"effect": e, "owner": e.owner, "source": e.source}, {"seat": e.seat})
 
 
 func _build_view() -> Dictionary:
@@ -620,13 +624,15 @@ func _on_game_end() -> void:
 	if game.seat_count() > 1 and game.winners().has(PLAYER):
 		st.wins += 1
 	var lines: Array = []
-	var golden := 0
-	for id in game._cards_of(PLAYER):
-		if game._spell(id) == "golden":
-			golden += 1
-	if golden > 0:
-		_earn(2 * golden)
-		lines.append("Golden cards: +$%d" % (2 * golden))
+	var gains := {}
+	# game_end fires once for the stack (charms) and once for every card still in a hand (its spell).
+	_fire("game_end", {"seat": PLAYER, "gains": gains})
+	for seat in game.seat_count():
+		for id in game._cards_of(seat):
+			var ctx := {"seat": seat, "holder": seat, "gains": gains, "card": id, "card_owner": game.cards[id].get("owner", -1)}
+			Triggers.fire("game_end", ctx, null, _run_action, game._spell(id))
+	for label: String in gains:
+		lines.append("%s: +$%d" % [label, gains[label]])
 	var p: Dictionary = s.progress
 	var done := false
 	var passed := false
@@ -727,20 +733,22 @@ func _finish_phase(passed: bool) -> void:
 		var bonus := int(stat("phase_reward_bonus", 0))
 		if bonus > 0:
 			reward += bonus
+			var stk := _build_stack(false)
 			for id: String in s.slots:
 				for e: Dictionary in Content.def(id).get("effects", []):
 					if e.get("stat") == "phase_reward_bonus" and e.op == "add":
-						lines.append("%s: +$%d" % [Content.def(id).name, int(e.value)])
+						var shown := stk.effect_value(PLAYER, e)
+						if shown > 0:
+							lines.append("%s: +$%d" % [Content.def(id).name, shown])
 		_earn(reward)
 		title = "%s CLEARED" % RunData.PHASE_TITLES[phase_name()]
 		s.result = {"passed": true, "title": title, "lines": lines, "reward": reward, "gameover": false}
 	else:
 		title = "%s FAILED" % RunData.PHASE_TITLES[phase_name()]
 		var gameover := false
-		if has_charm("phoenix"):
-			s.slots.erase("phoenix")
-			lines.append("Your Phoenix Feather burns away instead of a life.")
-		else:
+		var loss := {"seat": PLAYER, "prevented": false, "lines": lines}
+		Triggers.fire("life_lost", loss, _build_stack(phase_name() == "boss"), _run_action)
+		if not loss.prevented:
 			s.lives -= 1
 			s.stats.lives_lost += 1
 			lines.append("You lose a life. %d left." % s.lives)
@@ -893,8 +901,7 @@ func buy(index: int, target: int = -1) -> String:
 		"item":
 			var d: Dictionary = Content.def(o.id)
 			if d.kind == "instant":
-				if o.id == "heart":
-					s.lives += 1
+				_fire_item(o.id, "purchase", {"seat": PLAYER})
 			else:
 				if s.slots.size() >= RunData.MAX_SLOTS:
 					return "All %d slots are full. Sell something first." % RunData.MAX_SLOTS
@@ -1007,8 +1014,71 @@ func _card_price(c: Dictionary) -> int:
 # =========================================================================
 
 func _earn(amount: int) -> void:
+	if amount > 0:
+		amount = int(stat("gold_gain", amount))
 	s.gold += amount
 	s.stats.gold_earned += amount
+	if amount > 0 and not _in_gold_event:
+		_in_gold_event = true
+		_fire("gold_gained", {"seat": PLAYER, "amount": amount})
+		_in_gold_event = false
+
+
+## Fires a run-level trigger event against the current charms/cheats.
+func _fire(on: String, ctx: Dictionary) -> void:
+	Triggers.fire(on, ctx, _build_stack(phase_name() == "boss"), _run_action)
+
+
+## The effects of item/instant `id` that react to event `on` ("use", "purchase").
+func _item_effects(id: String, on: String) -> Array:
+	return Content.def(id).get("effects", []).filter(func(e: Dictionary) -> bool: return e.get("on") == on)
+
+
+## Fires `on` for the effects of one item only (not the rest of the stack).
+func _fire_item(id: String, on: String, ctx: Dictionary) -> void:
+	var stack := EffectStack.new()
+	stack.add_source(PLAYER, Content.def(id).get("effects", []), id)
+	Triggers.fire(on, ctx, stack, _run_action)
+
+
+## Executes one trigger action that affects the run (gold, lives, the board at game start).
+func _run_action(entry: Dictionary, ctx: Dictionary) -> void:
+	var e: Dictionary = entry.effect
+	var source: String = entry.get("source", "")
+	var name: String = Content.def(source).get("name", source) if Content.has_id(source) else source
+	match e.get("do", ""):
+		"gain_life":
+			s.lives += int(e.get("value", 1))
+		"grant_peek":
+			game.grant_peek(PLAYER, e.mode)
+			game.events.append({"to": -1, "type": "log", "text": e.text})
+		"add_turns":
+			game.add_turns(PLAYER, int(e.get("value", 0)))
+		"gain_gold":
+			var value := int(e.get("value", 0))
+			if e.has("per"):
+				value *= _build_stack(phase_name() == "boss").per_count(int(entry.get("owner", PLAYER)), e.per)
+			var gained := int(stat("gold_gain", value)) if value > 0 else value
+			_earn(value)
+			if ctx.has("gains"):
+				var label: String = e.get("label", name)
+				ctx.gains[label] = int(ctx.gains.get(label, 0)) + gained
+			elif e.has("text"):
+				_events.append({"to": -1, "type": "log", "text": e.text.format({"source": name, "value": value})})
+		"reveal_random_opponent_card":
+			var pool: Array = []
+			for seat in range(1, game.seat_count()):
+				pool.append_array(game._cards_of(seat))
+			if not pool.is_empty():
+				game.reveal_card(pool[_rng.randi_range(0, pool.size() - 1)], PLAYER)
+		"prevent_life_loss":
+			ctx["prevented"] = true
+			if e.get("consume", false):
+				s.slots.erase(source)
+			if e.has("text"):
+				ctx.lines.append(e.text.format({"source": name}))
+		_:
+			push_error("Run: unknown trigger action '%s'" % e.get("do", ""))
 
 
 func _shuffle(arr: Array) -> void:
