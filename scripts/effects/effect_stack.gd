@@ -9,6 +9,10 @@ extends RefCounted
 ##
 ## Resolution order: ascending priority, ties by registration order.
 ## Default priorities: add 100, mul 200, set 300.
+##
+## Hook effects have no "stat" but an "on" key instead (e.g. "score_card");
+## they are read with hooks() and interpreted by ScoreRules:
+##   {"on": "score_card", "if": "holder_is_enemy", "do": "add_value", "value": 5, "priority": 300}
 
 const OP_ADD := "add"
 const OP_MUL := "mul"
@@ -27,14 +31,15 @@ var _entries: Array = []
 func add_source(owner_seat: int, effects: Array, source_id: String = "") -> void:
 	for e: Dictionary in effects:
 		var op: String = e.get("op", "")
-		if not DEFAULT_PRIORITY.has(op) or not e.has("stat"):
+		var is_hook: bool = e.has("on") and not e.has("stat")
+		if not is_hook and (not DEFAULT_PRIORITY.has(op) or not e.has("stat")):
 			push_error("EffectStack: invalid effect from '%s': %s" % [source_id, str(e)])
 			continue
 		_entries.append({
 			"owner": owner_seat,
 			"source": source_id,
 			"effect": e,
-			"priority": int(e.get("priority", DEFAULT_PRIORITY[op])),
+			"priority": int(e.get("priority", 0 if is_hook else DEFAULT_PRIORITY[op])),
 			"order": _entries.size(),
 		})
 
@@ -47,12 +52,9 @@ func clear() -> void:
 func stat(seat: int, name: String, base: Variant = 0) -> Variant:
 	var hits: Array = []
 	for en: Dictionary in _entries:
-		if en.effect.stat == name and _applies(en, seat):
+		if en.effect.get("stat") == name and _applies(en, seat):
 			hits.append(en)
-	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a.priority != b.priority:
-			return a.priority < b.priority
-		return a.order < b.order)
+	hits.sort_custom(_before)
 	var v: Variant = base
 	for en: Dictionary in hits:
 		var e: Dictionary = en.effect
@@ -72,6 +74,22 @@ func stat(seat: int, name: String, base: Variant = 0) -> Variant:
 
 func flag(seat: int, name: String) -> bool:
 	return bool(stat(seat, name, false))
+
+
+## Hook effects for event `on` that apply to `seat`, in resolution order.
+func hooks(on: String, seat: int) -> Array:
+	var hits: Array = []
+	for en: Dictionary in _entries:
+		if en.effect.get("on") == on and not en.effect.has("stat") and _applies(en, seat):
+			hits.append(en)
+	hits.sort_custom(_before)
+	return hits.map(func(en: Dictionary) -> Dictionary: return en.effect)
+
+
+static func _before(a: Dictionary, b: Dictionary) -> bool:
+	if a.priority != b.priority:
+		return a.priority < b.priority
+	return a.order < b.order
 
 
 func _applies(en: Dictionary, seat: int) -> bool:

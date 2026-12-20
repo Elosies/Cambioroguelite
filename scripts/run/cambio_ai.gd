@@ -218,18 +218,7 @@ func _value(game: CambioGame, id: int) -> float:
 	if not memory.has(id):
 		return UNKNOWN_VALUE
 	var m: Array = memory[id]
-	# Value of the remembered face as it would count in our hand.
-	var fake := {"rank": m[0], "suit": m[1], "spell": game._spell(id) if game.cards.has(id) else ""}
-	var v := float(CambioGame.point_value(fake.rank, fake.suit))
-	if fake.spell == "hollow":
-		return 0.0
-	if fake.rank == 13:
-		if game.mods[seat].midas:
-			v = -1
-		elif v == 20:
-			v = game.mods[seat].red_king
-	if fake.spell == "thorn" and game.spell_owner != -1 and seat != game.spell_owner:
-		v += 5
+	var v := float(game.score_card(m[0], m[1], game._spell(id) if game.cards.has(id) else "", seat))
 	return v
 
 

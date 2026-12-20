@@ -13,6 +13,6 @@ const DATA := {
 	"pickpocket": {"name": "Pickpocket", "tags": ["tempo"], "desc": "Once per game, swaps one of its cards with one of yours."},
 	"heavy_crown": {"name": "Heavy Crown", "tags": ["kings", "curse"], "desc": "Red Kings in your hand count 30.", "effects": [{"stat": "red_king", "op": "set", "value": 30, "target": "opponents"}]},
 	"quick_hands": {"name": "Quick Hands", "tags": ["match", "tempo"], "desc": "Slams matches lightning fast."},
-	"heart_seal": {"name": "Heart Seal", "tags": ["hearts", "score"], "desc": "If her hand is only Hearts, her score is 4.", "signature": true, "effects": [{"stat": "hearts_four", "op": "set", "value": true}]},
-	"heartbreak": {"name": "Heartbreak", "tags": ["hearts", "curse"], "desc": "Every non-Heart card in your hand counts double.", "signature": true, "effects": [{"stat": "double_off_suit", "op": "set", "value": true, "target": "opponents"}]},
+	"heart_seal": {"name": "Heart Seal", "tags": ["hearts", "score"], "desc": "If her hand is only Hearts, her score is 4.", "signature": true, "effects": [{"on": "score_hand", "if": "hand_all_suit", "suit": 2, "do": "set_score", "value": 4}]},
+	"heartbreak": {"name": "Heartbreak", "tags": ["hearts", "curse"], "desc": "Every non-Heart card in your hand counts double.", "signature": true, "effects": [{"on": "score_card", "if": "card_not_suit", "suit": 2, "do": "mul_value", "value": 2, "priority": 200, "target": "opponents"}]},
 }
