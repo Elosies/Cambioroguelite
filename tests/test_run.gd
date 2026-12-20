@@ -62,6 +62,7 @@ func _init() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	test_turn_limit()
+	test_content_registry()
 	test_solo_cambio()
 	test_hand_size_and_peeks()
 	test_spells()
@@ -125,6 +126,23 @@ func test_turn_limit() -> void:
 	_play(g2)
 	g2.add_turns(0, 2)
 	check(g2.turns_left(0) == 3, "add_turns extends the limit")
+
+
+func test_content_registry() -> void:
+	var counts := {"charm": 15, "item": 3, "instant": 1, "spell": 6, "cheat": 12, "boss": 9}
+	for type in counts:
+		check(Content.ids(type).size() == counts[type], "registry has %d %s entries" % [counts[type], type])
+	check(Content.shop_ids().size() == 19 and Content.shop_ids()[0] == "hourglass" and Content.shop_ids()[18] == "heart", "shop ids keep declaration order")
+	var seen := {}
+	for type in counts:
+		for id in Content.ids(type):
+			var d: Dictionary = Content.def(id)
+			check(not seen.has(id), "id %s is unique" % id)
+			seen[id] = true
+			check(d.id == id and d.type == type and d.tags is Array, "%s has id/type/tags" % id)
+	check(Content.bosses().size() == 9 and Content.bosses()[8].cheats == ["heart_seal", "heartbreak"], "boss roster order")
+	check("heartbreak" in Content.with_tag("hearts") and "hourglass" in Content.with_tag("tempo"), "with_tag finds content")
+	check(RunData.card_name({"rank": 1, "suit": 0, "spell": "echo"}).ends_with("[Echo]"), "card_name uses spell name")
 
 
 func test_solo_cambio() -> void:
@@ -907,7 +925,7 @@ func _auto_shop(run) -> void:
 		var o: Dictionary = run.s.shop.offers[i]
 		if o.sold or run.price(o) > run.s.gold:
 			continue
-		if o.type == "item" and RunData.SHOP_ITEMS[o.id].kind == "charm":
+		if o.type == "item" and Content.def(o.id).kind == "charm":
 			run.buy(i)
 		elif o.type == "spell":
 			for d in run.s.deck.size():

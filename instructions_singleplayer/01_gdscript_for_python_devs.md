@@ -201,7 +201,7 @@ Autoloads survive scene changes. That is why the run state (`Run.s`) lives there
 That is exactly like a Python `constants.py`:
 
 ```gdscript
-RunData.SHOP_ITEMS["hourglass"].price   # constant lookup
+Content.def("hourglass").price   # registry lookup (see scripts/content/)
 RunData.turn_cap(3)                     # static function, no instance needed
 ```
 

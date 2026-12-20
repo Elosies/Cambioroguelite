@@ -2,6 +2,12 @@
 
 Matches file: `scripts/run/run_data.gd`
 
+> **Update:** charms, items, spells, cheats and bosses now live in `scripts/content/`
+> (`charms.gd`, `items.gd`, `spells.gd`, `cheats.gd`, `bosses.gd`) and are read through the
+> `Content` registry (`Content.def(id)`, `Content.ids(type)`, `Content.with_tag(tag)`); each
+> entry has a `tags` list. `RunData` keeps only constants, curves, personalities and AI names.
+> The snippets below show the older single-file layout.
+
 Roguelites have **a lot of content**: charms, items, spells, bosses, cheats and a difficulty curve.
 If that content is spread through the code, adding a charm means hunting through five files.
 So all of it lives in **one file of constants**, exactly like a Python `constants.py` or a JSON config.
