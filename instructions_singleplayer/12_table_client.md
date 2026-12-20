@@ -174,7 +174,7 @@ In singleplayer the end panel shows **the run's summary** (`s.last_game` from Ch
 * **Hint text.** With one seat (`n == 1`), the hint explains that Cambio ends a solo game at once.
 * **Spell label.** `reveal` events carry `"spell"`, and `revealed_faces[id] = [rank, suit, spell]` is stored for each card.
   `Card3D.set_face(rank, suit, spell)` (card_3d.gd ~line 106) then adds a small coloured `Label3D` with the spell name
-  on the card face. The name and colour come from `const SPELL_INFO := RunData.SPELLS` at the top of card_3d.gd.
+  on the card face. The name and colour come from `Content.def(spell)` (`name`, `color`) in card_3d.gd.
 
 ## Check it works
 

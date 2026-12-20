@@ -10,6 +10,16 @@ extends RefCounted
 const ON_CARD := "score_card"
 const ON_HAND := "score_hand"
 
+## Valid names, the single source of truth for ContentValidator and the docs.
+const CARD_ACTIONS := ["set_value", "mul_value", "add_value"]
+const HAND_ACTIONS := ["set_score"]
+const CARD_CONDITIONS := ["holder_is_enemy", "card_is_king", "card_not_suit"]
+const HAND_CONDITIONS := ["hand_all_suit"]
+## Conditions that read the effect's "suit".
+const SUIT_CONDITIONS := ["card_not_suit", "hand_all_suit"]
+## Keys allowed in a hook effect ("target" like stat effects, no "who").
+const KEYS := ["on", "if", "do", "value", "priority", "target", "suit"]
+
 
 ## Hooks for one card: the holder's stack hooks plus the effects of the card's own spell.
 static func card_hooks(stack: EffectStack, holder: int, spell: String) -> Array:

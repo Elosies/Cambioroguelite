@@ -66,7 +66,8 @@ The core idea in Python terms:
 |---|---|---|
 | `CambioGame` | The rules of **one game**. No graphics, no timers. | A plain class like `class Game:` that you could unit test |
 | `CambioAI` | Chooses moves for one computer seat | A strategy object with `decide(game) -> (action, card)` |
-| `RunData` | All content: charms, bosses, difficulty curve | A `constants.py` full of dicts |
+| `Content` + `RunData` | All content as data (charms, items, spells, cheats, stage effects, bosses, each with its `effects`) plus constants and the difficulty curve | A `constants.py` full of dicts / a JSON config |
+| `EffectStack`, `Triggers`, `ScoreRules` | Generic engines that interpret the `effects` of content | A small plugin system |
 | `Run` (autoload) | The whole **run**: phases, gold, shop, saving | A module-level singleton, like `import run` |
 | `game.gd` | Draws the table and turns clicks into actions | The "view" in MVC |
 | `run_screen.gd` | Hub between games: results, shop, market | Another view |
@@ -86,7 +87,7 @@ Then they redraw when `Run` emits a signal. It is like a tiny Redux or MVC.
 | 02 | [Project setup](02_project_setup.md) | Folders, autoloads, boot scene. No server. | 02 (trimmed) |
 | 03 | [The rules engine](03_rules_engine.md) | `CambioGame` plus the singleplayer hooks (mods, spells, turn limits) | 03 |
 | 04 | [Testing the rules](04_testing_the_rules.md) | Headless tests, like pytest | 04 |
-| 05 | [Content as data](05_content_as_data.md) | `RunData`: charms, items, spells, bosses, difficulty | — |
+| 05 | [Content as data](05_content_as_data.md) | `Content`/`RunData`: charms, items, spells, cheats, stage effects, bosses, effect reference, difficulty | — |
 | 06 | [AI opponents](06_ai_opponents.md) | `CambioAI`: memory, decisions, personalities | — |
 | 07 | [The Run: state and saving](07_run_state_and_saving.md) | One dict as the save file, seeded RNG, stage/phase flow | — |
 | 08 | [Playing a local game](08_playing_a_local_game.md) | `start_game`, the AI loop, the "view" | — |
@@ -153,7 +154,7 @@ tests/test_rules.gd, test_run.gd, calibrate_run.gd   ch 04, 14
 | **phase** | qualifier, tourney or boss. Each phase is several games. |
 | **stage** | One cycle of the 3 phases plus a market. |
 | **run** | Everything from "New run" to victory or game over. |
-| **mods** | Per-seat rule changes. Charms and boss cheats become mods. |
+| **mods** | Per-seat rule numbers (`turn_limit`, `peeks`, ...). Charm, cheat and stage effects are resolved into them by the `EffectStack`. |
 | **charm** | A passive shop purchase that takes a slot. |
 | **item** | A consumable you use during a game. It takes a slot until used. |
 | **spell** | An enchantment on one card in your deck. |

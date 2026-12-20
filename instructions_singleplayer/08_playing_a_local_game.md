@@ -47,7 +47,7 @@ func start_game() -> void:
 	_end_local_game()
 	var names: Array = [PLAYER_NAME]
 	var personalities: Array = [""]
-	var seat_mods: Array = [_player_mods()]          # charms -> rule mods (8.2)
+	var seat_mods: Array = [_player_mods()]          # effects -> rule mods (8.2)
 	var stage: int = s.stage
 	var skill := RunData.skill(stage)
 	match phase_name():
@@ -60,23 +60,18 @@ func start_game() -> void:
 		"boss":
 			names.append(s.boss.name)
 			personalities.append("shark")
-			seat_mods.append(_boss_mods())           # cheats -> rule mods (8.2)
+			seat_mods.append(_boss_mods())           # cheat effects -> rule mods (8.2)
 	var game_index: int = s.progress.get("game", s.progress.get("round", s.progress.get("games", 0)))
 	var seed_val: int = absi(hash([s.seed_text, stage, s.phase, s.attempt, game_index])) + 1
-	game = CambioGame.new(names, seed_val, seat_mods)
-	game.spell_owner = PLAYER                        # spells only work for you (Ch. 3)
+	game = CambioGame.new(names, seed_val, seat_mods, _build_stack(phase_name() == "boss"))
 	ais.clear()
 	for seat in range(1, names.size()):
 		var cheats: Array = s.boss.cheats if phase_name() == "boss" else []
 		ais[seat] = CambioAI.new(seat, personalities[seat], skill, cheats, seed_val + seat * 7919)
 	if autopilot:                                    # simulations only (Ch. 14)
 		autopilot = CambioAI.new(PLAYER, "shark", autopilot.skill, [], seed_val + 13)
-	game.start(s.deck)                               # YOUR deck, with your bought cards and spells
-	if has_charm("spyglass") and names.size() > 1:
-		var pool: Array = []
-		for seat in range(1, names.size()):
-			pool.append_array(game._cards_of(seat))
-		game.reveal_card(pool[_rng.randi_range(0, pool.size() - 1)], PLAYER)
+	game.start(s.deck, PLAYER)                       # YOUR deck; its spells belong to seat PLAYER (Ch. 3)
+	_fire("game_start", {"seat": PLAYER, "opponents": names.size() - 1})   # e.g. the Spyglass charm
 	in_game = true
 	_game_done = false
 	_used_items.clear()
@@ -95,56 +90,44 @@ The three phases differ only in **who sits at the table** and **with which mods*
 ## 8.2 Charms and cheats become mods
 
 This is the key modular step. `CambioGame` knows nothing about charms or bosses.
-It only knows **mods** (Chapter 3). `Run` translates one into the other:
+It only knows **mods** and an **EffectStack** (Chapter 3). `Run` fills them from the content data (Chapter 5),
+with **no per-charm code**:
 
 ```gdscript
 func _player_mods() -> Dictionary:
-	var m := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
-	if has_charm("hourglass"):
-		m.turn_limit += 2
-	if has_charm("third_eye"):
-		m.peeks += 1
-	if has_charm("oracle"):
-		m.peeks = 99
-	if has_charm("iron_gut"):
-		m.no_penalty = true
-	if has_charm("lead_weight"):
-		m.score_offset = -2
-	if has_charm("midas"):
-		m.midas = true
-	if has_charm("double_agent"):
-		m.free_give = true
-	if phase_name() == "boss":                 # some boss cheats hurt YOU
-		if s.boss.cheats.has("blindfold"):
-			m.peeks = maxi(0, m.peeks - 1)
-		if s.boss.cheats.has("heavy_crown"):
-			m.red_king = 30
-	if has_charm("cold_hands"):                # applied last so it beats heavy_crown
-		m.red_king = 10
-	return m
+	var base := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
+	return _seat_mods(PLAYER, base, phase_name() == "boss")
 
 
-func _boss_mods() -> Dictionary:              # some boss cheats help the BOSS
-	var c: Array = s.boss.cheats
-	var m := {"turn_limit": turn_cap()}
-	if c.has("overtime"):
-		m.turn_limit += 2
-	if c.has("short_hand"):
-		m.hand_size = 3
-		m.peeks = 1
-		m.turn_limit -= 2
-	if c.has("xray"):
-		m.peeks = 3
-	if c.has("slippery"):
-		m.no_penalty = true
-	if c.has("crooked"):
-		m.score_offset = -1
-	return m
+func _boss_mods() -> Dictionary:
+	return _seat_mods(BOSS_SEAT, {"turn_limit": turn_cap()}, true)
+
+
+## Resolves a run-level stat (economy, thresholds, ...) for the player.
+func stat(name: String, base: Variant = 0) -> Variant:
+	return _build_stack(false).stat(PLAYER, name, base)
+
+
+func _effect_sources(with_boss: bool) -> Array:      # [owner seat, content id]
+	var sources: Array = []
+	for id: String in s.get("stage_mods", []):
+		sources.append([PLAYER, id])
+	for id: String in s.get("slots", []):
+		sources.append([PLAYER, id])
+	if with_boss:
+		for id: String in s.boss.cheats:
+			sources.append([BOSS_SEAT, id])
+	return sources
 ```
 
-**A new charm that changes the rules** needs three steps: a data row (Chapter 5), one `if` here,
-and possibly a new mod in `CambioGame.DEFAULT_MODS`.
+`_build_stack` registers `Content.def(id).effects` of every source in an `EffectStack`.
+`_seat_mods` starts from `base` and, for every game-seat stat touched by an effect aimed at that seat
+(`target`), asks the stack for the resolved value. Priorities decide conflicts: Cold Hands (`red_king` set 10, priority 310)
+beats Heavy Crown (set 30, default 300), so no "applied last" trick is needed.
+Run-level stats (`gold_gain`, `shop_discount`, `qualifier_threshold`, ...) are read anywhere with `Run.stat("name", base)`.
 
+**A new charm that changes the rules** is a data row in `scripts/content/charms.gd` (Chapter 5.8). No `if` here,
+and for a new *kind* of number only one name in `EffectStack` plus the line that reads it (Chapter 5.7.6).
 ## 8.3 Player input
 
 ```gdscript

@@ -95,8 +95,7 @@ func test_solo_cambio() -> void:
 ```gdscript
 func test_spells() -> void:
 	var g := G.new(["P", "AI"], 21)
-	g.spell_owner = 0
-	g.start()
+	g.start([], 0)                           # the deck belongs to seat 0 (spell owner)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	_set_card(g, mine[0], 13, 1, "hollow")   # red king, but hollow -> 0
@@ -114,19 +113,23 @@ func test_spells() -> void:
 |---|---|
 | `test_hand_size_and_peeks` | `hand_size`/`peeks` mods; peeks clamp to hand size; 0 peeks starts play |
 | `test_anchor` | an anchored card can't be swapped, matched or given |
-| `test_mods` | `no_penalty`, `red_king`, `midas`, `score_offset`, `free_give` |
+| `test_mods` | mods `no_penalty`, `red_king`, `score_offset`; Midas and Double Agent as effects of an `EffectStack` |
+| `test_synergies` | charms that react to each other (`tag_count`, `gold_gained` chains) |
+| `test_content_registry` | every id in `Content` resolves; tags and shop ids are consistent |
 | `test_cheat_swap` | the pickpocket swap moves the right ids |
 | `test_custom_deck` | `start(deck)` uses exactly your cards |
 | `test_ai_games` | AIs finish hundreds of games without getting stuck (Chapter 6) |
-| `simulate_runs` | full roguelite runs played by an AI (Chapter 14) |
+| `test_snapshot_runs` / `simulate_runs` | full roguelite runs played by an AI (Chapter 14) |
 
 ## Check it works
 
 ```powershell
 & $g --headless --path . --script res://tests/test_rules.gd
 & $g --headless --path . --script res://tests/test_run.gd
+& $g --headless --path . --script res://tests/test_effects.gd
+& $g --headless --path . --script res://tests/test_content.gd
 ```
 
-Both should end with `RESULT: PASS (0 failures)`. Break something on purpose, for example change
-`v = 0` to `v = 1` in the `hollow` branch of `card_value`. Run the tests again and check that one of them fails.
+All should end with `RESULT: PASS (0 failures)`. Break something on purpose, for example change
+`value: 0` to `value: 1` in the `hollow` spell in `scripts/content/spells.gd`. Run the tests again and check that one of them fails.
 Then undo the change.

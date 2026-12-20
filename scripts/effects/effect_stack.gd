@@ -30,6 +30,18 @@ const TARGET_ALL := "all"
 
 const DEFAULT_PRIORITY := {OP_ADD: 100, OP_MUL: 200, OP_SET: 300}
 
+## Valid names, the single source of truth for ContentValidator and the docs.
+const OPS := [OP_ADD, OP_MUL, OP_SET]
+const TARGETS := [TARGET_SELF, TARGET_OPPONENTS, TARGET_ALL]
+## Run-level stats, read by Run.stat() for the player (never by a game seat).
+const RUN_STATS := ["qualifier_threshold", "turn_cap", "phase_reward_bonus", "interest_cap", "shop_discount", "gold_gain"]
+## Boss AI stats, read by CambioAI.
+const AI_STATS := ["ai_reaction_mul", "ai_cheat_swaps", "ai_sees_top_deck"]
+## Stats that hold a bool (only valid with op "set").
+const FLAG_STATS := ["no_penalty", "ai_sees_top_deck"]
+## Keys allowed in a stat effect.
+const STAT_KEYS := ["stat", "op", "value", "priority", "target", "min", "max", "per", "if"]
+
 const _COUNT_COND := "tag_count\\(([\\w-]+)\\)\\s*(>=|<=|==|!=|>|<)\\s*(-?\\d+)"
 
 var _entries: Array = []
@@ -53,6 +65,11 @@ func add_source(owner_seat: int, effects: Array, source_id: String = "") -> void
 			"priority": int(e.get("priority", 0 if is_hook else DEFAULT_PRIORITY[op])),
 			"order": _entries.size(),
 		})
+
+
+## Every stat name an effect may use: game-seat rules (CambioGame.DEFAULT_MODS), run stats, AI stats.
+static func stat_names() -> Array:
+	return CambioGame.DEFAULT_MODS.keys() + RUN_STATS + AI_STATS
 
 
 func clear() -> void:

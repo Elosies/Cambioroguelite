@@ -1,144 +1,143 @@
 # Chapter 16 — Recipes and Cheat Sheet
 
-Short, copy-paste "how do I add X" recipes, then a reference page. Each recipe lists **every** file you touch, in order.
-The example content (Featherlight, Jester, Deep Breath, Feather, Tax Man, The Collector, Gambler) is **new**. It isn't in the project yet,
-so you can follow along and try it out.
+Short, copy-paste "how do I add X" recipes, then a reference page. Since the effect refactoring, new charms, items, spells, cheats, bosses and stage effects are **data only** (Chapter 5). Each recipe shows the one entry you add.
+The example content (Lucky Coin, Featherlight, Jester, Deep Breath, Feather, Tax Man, The Collector, Gambler) is **new**; it isn't in the project, so you can follow along.
 
 > General GDScript/Godot reference: [`../instructions/15_reference_cheatsheet.md`](../instructions/15_reference_cheatsheet.md).
 
 ---
 
-## Recipe 1 — A charm that only needs existing mods
+## Neues Item in 5 Zeilen / New item in 5 lines
 
-Example: *"Featherlight: you get 3 extra turns but peek at 1 fewer card."* Both are existing engine mods.
+Content is **data**. A charm is one entry in `scripts/content/charms.gd` (inside `DATA`); nothing else changes:
 
-**`run_data.gd`** → `SHOP_ITEMS`:
 ```gdscript
-	"featherlight": {"name": "Featherlight", "kind": "charm", "rarity": "common", "price": 4, "desc": "+3 turns, but peek 1 card fewer."},
+"lucky_coin": {"name": "Lucky Coin", "kind": "charm", "rarity": "common", "price": 5, "tags": ["economy", "tempo"],
+	"desc": "+$2 per match and +1 turn in every game.",
+	"effects": [{"on": "match_success", "do": "gain_gold", "value": 2, "text": "{source}: +${value}."},
+				{"stat": "turn_limit", "op": "add", "value": 1}]},
 ```
-**`run.gd`** → `_player_mods()`:
+
+1. Add the entry (the id must be unique across **all** content types; append at the end, see Recipe 6 for why).
+2. `godot --headless --path . --script res://tests/test_content.gd` → no typos (it names the id, the effect index and the valid names).
+3. `godot --headless --path . --script res://tests/test_run.gd` → nothing else broke.
+4. `godot --headless --path . --script res://tests/calibrate_run.gd -- --trials=30 --compare=lucky_coin` → how strong is it?
+5. Pick the price from that comparison. Shop, save game, tooltips and AI need no changes.
+
+The complete list of stats, events, actions, conditions and so on is in **Chapter 5.7**.
+*Synergies* come for free: two charms that touch the same stat stack by `priority`, `per: "tag:x"` scales with the number
+of owned items with that tag, and one effect can trigger another through events (Chapter 5.7.4).
+
+## Recipe 1 — A charm that only changes a stat
+
+Example: *"Featherlight: +3 turns but peek at 1 fewer card."*
+
+**`scripts/content/charms.gd`**:
 ```gdscript
-	if has_charm("featherlight"):
-		m.turn_limit += 3
-		m.peeks = maxi(0, m.peeks - 1)
+"featherlight": {"name": "Featherlight", "kind": "charm", "rarity": "common", "price": 4, "tags": ["tempo"],
+	"desc": "+3 turns, but peek 1 card fewer.",
+	"effects": [{"stat": "turn_limit", "op": "add", "value": 3}, {"stat": "peeks", "op": "add", "value": -1, "min": 0}]},
 ```
-That's all. The shop picks it up automatically: `_item_offer` loops over `SHOP_ITEMS` and filters by rarity.
+That's all. The shop rolls `Content.shop_ids()`, so the charm appears automatically.
 
-## Recipe 2 — A charm that needs a NEW rule in the engine
+## Recipe 2 — A charm that needs a NEW stat or scoring rule
 
-Example: *"Jester: Jacks in your hand are worth 0."*
+Example: *"Jester: Kings in your hand are worth 0."* Scoring rules are `score_card` **hooks**, which need no engine change:
 
-1. **`cambio_game.gd`** → `DEFAULT_MODS` (so every seat has the key, and multiplayer is unaffected):
-   ```gdscript
-   	"jacks_zero": false,    # jacks in this seat's hand are worth 0
-   ```
-2. **`cambio_game.gd`** → `card_value(id, holder)`, before the thorn line:
-   ```gdscript
-   	if c.rank == 11 and m.jacks_zero:
-   		v = 0
-   ```
-3. **`run_data.gd`** → `SHOP_ITEMS`:
-   ```gdscript
-   	"jester": {"name": "Jester", "kind": "charm", "rarity": "rare", "price": 7, "desc": "Jacks in your hand are worth 0."},
-   ```
-4. **`run.gd`** → `_player_mods()`:
-   ```gdscript
-   	if has_charm("jester"):
-   		m.jacks_zero = true
-   ```
-5. **`tests/test_run.gd`**: a test in the style of Chapter 4 (a jack is normally worth 10):
-   ```gdscript
-   func test_jester() -> void:
-   	var g := G.new(["P", "AI"], 61, [{"jacks_zero": true}, {}])
-   	g.start()
-   	var mine: int = g._cards_of(0)[0]
-   	var theirs: int = g._cards_of(1)[0]
-   	_set_card(g, mine, 11, 0)
-   	_set_card(g, theirs, 11, 0)
-   	check(g.card_value(mine, 0) == 0, "jester: jack worth 0")
-   	check(g.card_value(theirs, 1) == 10, "no jester: jack worth 10")
-   ```
-   Add `test_jester()` to `_init`. Seats you don't give mods to (and keys you leave out) get `DEFAULT_MODS`, because `_init` merges the two.
+```gdscript
+"jester": {"name": "Jester", "kind": "charm", "rarity": "rare", "price": 7, "tags": ["score"],
+	"desc": "Kings in your hand are worth 0.",
+	"effects": [{"on": "score_card", "if": "card_is_king", "do": "set_value", "value": 0, "priority": 100}]},
+```
+(The score conditions are `ScoreRules.CARD_CONDITIONS` / `HAND_CONDITIONS`, listed in 5.7.5. A new condition needs a `match` branch in `ScoreRules` plus its name in that list.)
 
-> Rule of thumb: **game rules → engine mod**. Money/lives/shop → `run.gd`. This keeps `CambioGame` free of roguelite knowledge.
+If you really need a **new number** that the game reads, add it in one place:
+1. Read it where it matters: `Run.stat(PLAYER, "my_stat", default)` in `run.gd`, or `effects.stat(seat, "my_stat", default)` in the engine.
+2. Add the name to `EffectStack.STATS` so the validator accepts it (and document it in 5.7.1).
+3. Use it in content: `{"stat": "my_stat", "op": "add", "value": 1}`.
+4. A test in `tests/test_effects.gd` (style of Chapter 4) with a stack built from `[{"stat": "my_stat", ...}]`.
+
+A new **action** (something that happens on an event) goes into the matching dispatcher (`Run._run_action` or `CambioGame._act`) and
+into the action list of `Triggers` (see 5.7.6), then it is usable from data.
+
+> Rule of thumb: **game rules → engine (`CambioGame`)**, money/lives/shop → `run.gd`, everything that is only *numbers or reactions* → content data.
 
 ## Recipe 3 — A consumable item
 
 Example: *"Deep Breath: +1 turn and peek at one of your cards."*
 
-**`run_data.gd`** → `SHOP_ITEMS`:
 ```gdscript
-	"deep_breath": {"name": "Deep Breath", "kind": "item", "rarity": "rare", "price": 5, "desc": "Use in a game: +1 turn and peek at one of your cards."},
+# scripts/content/items.gd
+"deep_breath": {"name": "Deep Breath", "kind": "item", "rarity": "rare", "price": 5, "tags": ["tempo", "vision"],
+	"desc": "Use in a game: +1 turn and peek at one of your cards.",
+	"effects": [{"on": "use", "if": "has_turn_limit", "fail": "No turn limit to extend.", "do": "add_turns", "value": 1},
+				{"on": "use", "do": "grant_peek", "mode": "own", "text": "Deep breath! Click one of your cards to peek."}]},
 ```
-**`run.gd`** → `use_item()` → add a branch to the `match id:`:
-```gdscript
-		"deep_breath":
-			if game.turn_limit(PLAYER) <= 0:
-				return "No turn limit to extend."
-			game.add_turns(PLAYER, 1)
-			game.grant_peek(PLAYER, "own")
-			game.events.append({"to": -1, "type": "log", "text": "Deep breath! Click one of your cards to peek."})
-```
-Return an error string **before** changing anything. The code after the `match` removes the item from the slot, and you don't want that to happen when the item had no effect.
-The table's USE button (Chapter 12) works for every `kind == "item"`, so no UI change is needed.
+An `if` with a `fail` text on a `use` effect is checked **before** anything happens, so a failed use does not consume the item (see 5.7.5 for the condition names).
+`kind: "instant"` items run their `purchase` effects when bought instead (the Heart is `gain_life` on `purchase`).
+The USE button works for every `kind == "item"`.
 
 ## Recipe 4 — A card spell
 
-Example: *"Feather: worth 2 less while YOU hold it."*
+Example: *"Feather: worth 2 less, whoever holds it."*
 
-1. **`run_data.gd`** → `SPELLS` (the colour is used for the label on the 3D card and in the hub):
-   ```gdscript
-   	"feather": {"name": "Feather", "rarity": "common", "price": 5, "color": Color(0.85, 0.85, 1.0), "desc": "Worth 2 less while you hold it."},
-   ```
-2. **`cambio_game.gd`** → `SPELL_NAMES` (used for the game log):
-   ```gdscript
-   	"golden": "Golden", "echo": "Echo", "thorn": "Thorn", "feather": "Feather",
-   ```
-3. **`cambio_game.gd`** → `card_value`, next to the thorn line:
-   ```gdscript
-   	if c.get("spell", "") == "feather" and holder == spell_owner:
-   		v -= 2
-   ```
-4. *(Optional)* **`cambio_ai.gd`**: AIs value cards with `game.card_value(...)` (see `_value`, Chapter 6),
-   so the spell is handled automatically when an AI holds it. Only spells that trigger on an **action** (like bounty on a match)
-   need special AI code.
-
-The market rolls `RunData.SPELLS.keys()`, so the spell appears there automatically.
+```gdscript
+# scripts/content/spells.gd
+"feather": {"name": "Feather", "rarity": "common", "price": 5, "color": Color(0.85, 0.85, 1.0), "tags": ["score"],
+	"desc": "Worth 2 less in any hand.",
+	"effects": [{"on": "score_card", "do": "add_value", "value": -2, "priority": 300}]},
+```
+The colour is used for the label on the 3D card and in the hub, the name for the log. Spells that react to an **action** use triggers
+(Bounty: `match_success`, `who: "any"`, `add_score`; Golden: `game_end`, `gain_gold`; Thorn: a hook with `if: "holder_is_enemy"`). The AI values cards through `game.score_card(...)`,
+so score hooks work for it automatically. The market rolls `Content.ids("spell")`.
 
 ## Recipe 5 — A boss cheat
 
-Where the code goes depends on what the cheat does:
+A cheat is an `effects` list with an extra choice: **who** it affects.
 
-| The cheat… | Goes in | Existing example |
-|---|---|---|
-| changes the **boss's** rules | `Run._boss_mods()` | overtime, slippery, crooked |
-| changes **your** rules in boss games | `Run._player_mods()` inside `if phase_name() == "boss":` | blindfold, heavy_crown |
-| changes how the boss **plays** | `CambioAI`, with `if cheats.has("…")` | marked_deck, pickpocket, quick_hands |
+| The cheat… | Effect |
+|---|---|
+| changes the **boss's** rules | a normal stat/hook effect (default target = the cheat's owner) |
+| changes **your** rules in boss games | `"target": "opponents"` (blindfold, heavy_crown, heartbreak) |
+| changes how the boss **plays** | an `ai_*` stat (`ai_sees_top_deck`, `ai_reaction_mul`, `ai_cheat_swaps`) |
 
 Example: *"Tax Man: you get 1 turn fewer."*
-
-**`run_data.gd`** → `CHEATS`:
 ```gdscript
-	"tax_man": {"name": "Tax Man", "desc": "You get 1 turn fewer per game."},
+# scripts/content/cheats.gd
+"tax_man": {"name": "Tax Man", "tags": ["tempo"], "desc": "You get 1 turn fewer per game.",
+	"effects": [{"stat": "turn_limit", "op": "add", "value": -1, "target": "opponents", "min": 3}]},
 ```
-**`run.gd`** → `_player_mods()`, inside the boss block:
-```gdscript
-		if s.boss.cheats.has("tax_man"):
-			m.turn_limit = maxi(3, m.turn_limit - 1)
-```
-Later bosses draw extra cheats from all `CHEATS` keys (`_make_boss`), so the new cheat can also appear as a bonus cheat.
+Later bosses draw extra cheats from all cheats that are not a boss's `signature` (`_make_boss`), so the new cheat can also appear as a bonus cheat.
 
 ## Recipe 6 — A boss
 
-**`run_data.gd`** → `BOSSES`:
 ```gdscript
-	{"name": "The Collector", "cheat": "tax_man"},
+# scripts/content/bosses.gd, at the END of LIST
+{"id": "collector", "name": "The Collector", "cheat": "tax_man", "tags": ["tempo"]},
 ```
-That's all. The boss order is a shuffle of `range(BOSSES.size())` made in `new_run`.
+(`"cheats": [...]` gives several signature cheats, `"scene"` a custom 3D character.) The boss order is a shuffle of the boss indices made in `new_run`.
 
-> ⚠️ Changing `BOSSES` changes which boss an **existing save** gets, because the save stores indices into the list.
-> Add new bosses at the **end** of the list, and test with a fresh run.
+> ⚠️ Content order matters: the save stores boss indices and the RNG consumes content in declaration order.
+> Add new content at the **end** of its list, and test with a fresh run. The snapshot in `test_run.gd` only stays stable if existing order is unchanged.
 
+## Recipe 6b — A stage effect
+
+```gdscript
+# scripts/content/stage_mods.gd
+"tight_clock": {"name": "Tight Clock", "tags": ["tempo"], "desc": "Everyone gets 1 turn fewer per game.",
+	"effects": [{"stat": "turn_cap", "op": "add", "value": -1, "target": "all", "min": 3}]},
+```
+One stage effect is picked per stage from the seed (never the same twice in a row). Its effects use `target: "all"`.
+
+## Recipe 6c — A synergy between two items
+
+Synergies are not coded; they emerge from shared stats and tags:
+* **Shared stat:** `loose_change` (`gold_gain add 1`) boosts every other gold source. Order is `priority` (low runs first; see 5.7.2).
+* **Scaling by tags:** `ledger` pays `phase_reward_bonus add 1` with `"per": "tag:economy"`; each extra economy item raises it.
+* **Conditioned reaction:** `informant` triggers on `peek` only `if: "tag_count(vision) >= 2"`.
+* **Event chain:** an action that fires another event (`gain_gold` → `gold_gained`) lets one item feed another; loops are prevented.
+
+Give both items a shared tag (`"tags": ["economy"]`) and `test_content.gd` verifies it; `--compare=all` shows the strength.
 ## Recipe 7 — An AI personality
 
 **`run_data.gd`** → `PERSONALITIES`:
@@ -151,17 +150,19 @@ Tourney opponents pick from `PERSONALITIES.keys()` (`begin_phase`). The keys are
 
 | I want to… | Go to |
 |---|---|
-| make a stage harder or easier | Chapter 14.4 knobs → `run_data.gd` difficulty functions |
+| make a stage harder or easier | Chapter 14.4 knobs → `run_data.gd` difficulty functions, or a stage effect (Recipe 6b) |
+| see the full list of stats/events/actions/conditions | Chapter 5.7 |
+| measure how strong new content is | Chapter 5.9, `calibrate_run.gd --compare` |
 | add a phase (e.g. an "elite" fight) | Chapter 9 "how to add a phase" |
 | add a character or hat | Chapter 13.8 |
 | change prices, reroll cost or removal cost | Chapter 10 |
 | change what the hub shows | Chapter 11, `_refresh()` in `run_screen.gd` |
 | add a sound | [`../instructions/12_sound_synthesis.md`](../instructions/12_sound_synthesis.md) |
 
-> ?? Ids must be unique within a table, or you get *Parse Error: Key "�" was already used in this dictionary*.
-> (`second_wind` already exists as a charm, for example.) Search `run_data.gd` for the id first.
+> ?? Ids must be unique within a table, or you get *Parse Error: Key "�" was already used in this dictionary*.
+> (`second_wind` already exists as a charm, for example.) Search `scripts/content/` for the id first (`test_content.gd` reports duplicates).
 
-**After every recipe:** run both tests (below) and try one run with a fixed seed.
+**After every recipe:** run the tests (below) and try one run with a fixed seed.
 
 ---
 
@@ -170,14 +171,17 @@ Tourney opponents pick from `PERSONALITIES.keys()` (`begin_phase`). The keys are
 ### Commands
 
 ```powershell
-$g = "C:\Users\skye5\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+$g = "C:\Users\skye5\Downloads\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64_console.exe"
 
 & $g --path . -e                                                   # open the editor
 & $g --path .                                                      # run the game
 & $g --headless --path . --script res://tests/test_rules.gd        # engine tests
+& $g --headless --path . --script res://tests/test_effects.gd      # effect stack, triggers, synergies
+& $g --headless --path . --script res://tests/test_content.gd      # validates ALL content (typos)
 & $g --headless --path . --script res://tests/test_run.gd          # run tests + 12 simulated runs
 & $g --headless --path . --script res://tests/test_run.gd -- --runs=40 --verbose
 & $g --headless --path . --script res://tests/calibrate_run.gd -- --trials=40 --stages=1,4,8
+& $g --headless --path . --script res://tests/calibrate_run.gd -- --trials=30 --compare=lucky_coin   # on/off strength
 & $g --headless --path . --export-release "CambioWindows" ..\Cambio-Solo\Cambio.exe
 ```
 
@@ -187,8 +191,11 @@ Reset all saves: delete `%APPDATA%\Godot\app_userdata\Cambio\`.
 
 ```
 scripts/
-├── core/cambio_game.gd      rules engine (Ch. 3)      ← game rules, mods, spells
-├── run/run_data.gd          content tables (Ch. 5)    ← add things here first
+├── core/cambio_game.gd      rules engine (Ch. 3)      ← game rules
+├── content/                 charms, items, spells, cheats, bosses, stage_mods (Ch. 5) ← add things here first
+│   └── content_validator.gd checks all content (test_content.gd)
+├── effects/                 effect_stack, triggers, score_rules (Ch. 5.7)
+├── run/run_data.gd          constants, difficulty, personalities (Ch. 5)
 ├── run/cambio_ai.gd         AI players (Ch. 6)        ← how opponents/bosses play
 ├── run/run.gd               Run autoload (Ch. 7–10)   ← run state, save, phases, shop
 ├── run/run_screen.gd        hub UI (Ch. 11)
@@ -196,7 +203,7 @@ scripts/
 ├── game/card_3d.gd          one 3D card (+ spell label)
 ├── ui/menu.gd               main menu (Ch. 13)
 └── cosmetics/               characters & hats (Ch. 13)
-tests/                       test_rules, test_run, calibrate_run (Ch. 4, 14)
+tests/                       test_rules, test_run, test_effects, test_content, calibrate_run (Ch. 4, 14)
 characters/  hats/           cosmetic scenes
 ```
 
@@ -204,12 +211,14 @@ characters/  hats/           cosmetic scenes
 
 | Thing | Data | Behaviour |
 |---|---|---|
-| charm | `SHOP_ITEMS` (kind charm) | `_player_mods` / result code |
-| consumable | `SHOP_ITEMS` (kind item) | `use_item` |
-| instant | `SHOP_ITEMS` (kind instant) | `buy` |
-| spell | `SPELLS` + `SPELL_NAMES` | `card_value` / `apply` in the engine |
-| cheat | `CHEATS` | `_boss_mods` / `_player_mods` / `CambioAI` |
-| boss | `BOSSES` | — |
+| charm | `content/charms.gd` | its `effects` (no code) |
+| consumable | `content/items.gd` (kind item) | `on: use` effects |
+| instant | `content/items.gd` (kind instant) | `on: purchase` effects |
+| spell | `content/spells.gd` | hooks/triggers in `effects` |
+| cheat | `content/cheats.gd` | `effects` (`target`, `ai_*` stats) |
+| boss | `content/bosses.gd` | — |
+| stage effect | `content/stage_mods.gd` | `effects` with `target: "all"` |
+| new stat / action / condition | `EffectStack` / `Triggers` / `ScoreRules` name lists | the code that reads it (Recipe 2) |
 | personality | `PERSONALITIES` | — |
 | difficulty | difficulty functions | — |
 | character/hat | `CosmeticData` | a `.tscn` scene |
@@ -247,10 +256,11 @@ characters/  hats/           cosmetic scenes
 * `push_error("msg")` → shows up red in the Debugger, with a stack trace.
 * Put a breakpoint by clicking left of a line number in the script editor, then run with F5.
 * While the game runs: **Remote** tab in the Scene dock → click `Run` → inspect `s` live.
+* `test_content.gd` fails with `id: effects[i]: <problem> (valid: ...)`: fix that entry; the message names the id, the effect index and the valid values.
 * Something random goes wrong? Note the seed (shown in the hub) and replay it.
 
 ## Check it works
 
-Follow **Recipe 1** (Featherlight), run `test_run.gd` and get `RESULT: PASS`, then start a run with seed `FEATHER` and
+Follow **Recipe 1** (Featherlight), run `test_content.gd` and `test_run.gd` and get `RESULT: PASS`, then start a run with seed `FEATHER` and
 reroll the shop until Featherlight shows up. Buy it, and check that the next game shows 3 more turns.
 Remove it again afterwards, or keep it if you like it.
