@@ -28,10 +28,7 @@ const DEFAULT_MODS := {
 	"double_off_suit": false, # non-Heart cards in this seat's hand count double
 }
 ## Card spells. The anchor/thorn effects refer to `spell_owner` (the run's player).
-const SPELL_NAMES := {
-	"anchor": "Anchor", "bounty": "Bounty", "hollow": "Hollow",
-	"golden": "Golden", "echo": "Echo", "thorn": "Thorn",
-}
+## Spell names and colors live in the content registry (Content).
 
 var names: Array = []
 var active: Array = []           # bool per seat (false once disconnected)

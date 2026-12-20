@@ -1,7 +1,6 @@
 extends RefCounted
 class_name RunData
-## Static content for the singleplayer roguelite: charms, items, spells, bosses,
-## AI personalities and the difficulty curve.
+## Static run data: constants, AI personalities and the difficulty curve.
 
 const FINAL_STAGE := 8
 const MAX_SLOTS := 5
@@ -21,66 +20,7 @@ const RARITY_COLORS := {
 	"legendary": Color(1.0, 0.75, 0.2),
 }
 
-## kind: "charm" (passive, takes a slot), "item" (single use in a game, takes a slot),
-## "instant" (applied on purchase).
-const SHOP_ITEMS := {
-	"hourglass": {"name": "Hourglass", "kind": "charm", "rarity": "common", "price": 5, "desc": "+2 turns in every game."},
-	"third_eye": {"name": "Third Eye", "kind": "charm", "rarity": "common", "price": 5, "desc": "Peek at 1 extra card at the start of every game."},
-	"iron_gut": {"name": "Iron Gut", "kind": "charm", "rarity": "common", "price": 4, "desc": "Wrong matches never give you a penalty card."},
-	"sticky_fingers": {"name": "Sticky Fingers", "kind": "charm", "rarity": "common", "price": 4, "desc": "+$1 for every successful match you make."},
-	"piggy_bank": {"name": "Piggy Bank", "kind": "charm", "rarity": "common", "price": 4, "desc": "Interest cap raised from $5 to $10."},
-	"coupon": {"name": "Coupon", "kind": "charm", "rarity": "common", "price": 5, "desc": "Everything in the shops costs $1 less."},
-	"cold_hands": {"name": "Cold Hands", "kind": "charm", "rarity": "rare", "price": 7, "desc": "Red Kings in your hand count 10 instead of 20."},
-	"lead_weight": {"name": "Lead Weight", "kind": "charm", "rarity": "rare", "price": 8, "desc": "-2 to your score in every game."},
-	"second_wind": {"name": "Second Wind", "kind": "charm", "rarity": "rare", "price": 7, "desc": "Qualifier threshold +6."},
-	"golden_touch": {"name": "Golden Touch", "kind": "charm", "rarity": "rare", "price": 6, "desc": "+$3 whenever you clear a phase."},
-	"spyglass": {"name": "Spyglass", "kind": "charm", "rarity": "rare", "price": 6, "desc": "In games with opponents, see one random opponent card at the start."},
-	"phoenix": {"name": "Phoenix Feather", "kind": "charm", "rarity": "rare", "price": 8, "desc": "When you would lose a life, the feather burns instead."},
-	"midas": {"name": "Midas", "kind": "charm", "rarity": "legendary", "price": 12, "desc": "Every King in your hand is worth -1."},
-	"oracle": {"name": "Oracle", "kind": "charm", "rarity": "legendary", "price": 12, "desc": "Peek at all of your cards at the start of every game."},
-	"double_agent": {"name": "Double Agent", "kind": "charm", "rarity": "legendary", "price": 11, "desc": "Matching an opponent's card never costs you a card."},
-	"peek_potion": {"name": "Peek Potion", "kind": "item", "rarity": "common", "price": 3, "desc": "Use in a game: peek at one of your cards."},
-	"opera_glass": {"name": "Opera Glass", "kind": "item", "rarity": "common", "price": 3, "desc": "Use in a game: peek at one opponent card."},
-	"sand_timer": {"name": "Sand Timer", "kind": "item", "rarity": "common", "price": 3, "desc": "Use in a game: +3 turns for this game."},
-	"heart": {"name": "Heart", "kind": "instant", "rarity": "rare", "price": 9, "desc": "+1 life."},
-}
-
-const SPELLS := {
-	"anchor": {"name": "Anchor", "rarity": "rare", "price": 6, "color": Color(0.45, 0.6, 0.95), "desc": "If you give this card to an opponent, it's stuck: they can't swap it away or match it."},
-	"bounty": {"name": "Bounty", "rarity": "common", "price": 5, "color": Color(0.95, 0.35, 0.3), "desc": "Whoever matches this card lowers their score by 3."},
-	"hollow": {"name": "Hollow", "rarity": "rare", "price": 7, "color": Color(0.7, 0.7, 0.75), "desc": "This card is worth 0 points."},
-	"golden": {"name": "Golden", "rarity": "common", "price": 5, "color": Color(1.0, 0.8, 0.25), "desc": "Earn $2 if it's in your hand when a game ends."},
-	"echo": {"name": "Echo", "rarity": "common", "price": 4, "color": Color(0.4, 0.9, 0.8), "desc": "Discarding it after a draw lets you peek at one of your cards."},
-	"thorn": {"name": "Thorn", "rarity": "rare", "price": 6, "color": Color(0.55, 0.9, 0.35), "desc": "If an opponent holds it when a game ends, it costs them +5."},
-}
-
-const CHEATS := {
-	"marked_deck": {"name": "Marked Deck", "desc": "Knows the top card of the deck."},
-	"xray": {"name": "X-Ray", "desc": "Peeks at 3 of its cards at the start of every game."},
-	"short_hand": {"name": "Short Hand", "desc": "Starts with only 3 cards (and peeks at 1), but gets 2 fewer turns."},
-	"slippery": {"name": "Slippery", "desc": "Never takes penalty cards."},
-	"overtime": {"name": "Overtime", "desc": "Gets 2 more turns per game than you."},
-	"crooked": {"name": "Crooked Scorer", "desc": "Scores 1 point less every game."},
-	"blindfold": {"name": "Blindfold", "desc": "You peek at 1 card fewer at the start."},
-	"pickpocket": {"name": "Pickpocket", "desc": "Once per game, swaps one of its cards with one of yours."},
-	"heavy_crown": {"name": "Heavy Crown", "desc": "Red Kings in your hand count 30."},
-	"quick_hands": {"name": "Quick Hands", "desc": "Slams matches lightning fast."},
-	# Signature cheats are never handed out to other bosses.
-	"heart_seal": {"name": "Heart Seal", "desc": "If her hand is only Hearts, her score is 4.", "signature": true},
-	"heartbreak": {"name": "Heartbreak", "desc": "Every non-Heart card in your hand counts double.", "signature": true},
-}
-
-const BOSSES := [
-	{"name": "The Dealer", "cheat": "marked_deck"},
-	{"name": "Madame Vex", "cheat": "xray"},
-	{"name": "The Rat King", "cheat": "pickpocket"},
-	{"name": "Old Grin", "cheat": "slippery"},
-	{"name": "The Accountant", "cheat": "crooked"},
-	{"name": "Hollow Jack", "cheat": "short_hand"},
-	{"name": "The Widow", "cheat": "blindfold"},
-	{"name": "The House", "cheat": "overtime"},
-	{"name": "The Heartbound Heiress", "cheats": ["heart_seal", "heartbreak"], "scene": "res://characters/heartbound_heiress/heiress.tscn"},
-]
+## Charms, items, spells, cheats and bosses live in scripts/content/ (see Content).
 
 ## cambio_at: call Cambio when the estimated hand is at or below this.
 ## swap_margin: how much better a card must be before swapping it in.
@@ -134,7 +74,7 @@ static func rarity_roll(rng: RandomNumberGenerator, stage: int) -> String:
 static func card_name(c: Dictionary) -> String:
 	var s := CambioGame.card_label(c.rank, c.suit)
 	if str(c.get("spell", "")) != "":
-		s += " [%s]" % SPELLS[c.spell].name
+		s += " [%s]" % Content.def(c.spell).name
 	return s
 
 

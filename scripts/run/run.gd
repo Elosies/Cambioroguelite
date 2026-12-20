@@ -48,7 +48,7 @@ func new_run(seed_text: String = "") -> void:
 		for i in 6:
 			seed_text += CHARS[r.randi_range(0, CHARS.length() - 1)]
 	_rng.seed = hash(seed_text)
-	var order: Array = range(RunData.BOSSES.size())
+	var order: Array = range(Content.bosses().size())
 	_shuffle(order)
 	s = {
 		"seed_text": seed_text,
@@ -173,9 +173,9 @@ func _setup_stage() -> void:
 
 func _make_boss(stage: int) -> Dictionary:
 	var order: Array = s.boss_order
-	var b: Dictionary = RunData.BOSSES[order[(stage - 1) % order.size()]]
+	var b: Dictionary = Content.bosses()[order[(stage - 1) % order.size()]]
 	var cheats: Array = b.get("cheats", [b.get("cheat")]).duplicate()
-	var pool: Array = RunData.CHEATS.keys().filter(func(c): return not cheats.has(c) and not RunData.CHEATS[c].get("signature", false))
+	var pool: Array = Content.ids("cheat").filter(func(c): return not cheats.has(c) and not Content.def(c).get("signature", false))
 	_shuffle(pool)
 	for i in RunData.boss_cheat_count(stage) - cheats.size():
 		cheats.append(pool[i])
@@ -584,7 +584,7 @@ func run_info() -> Dictionary:
 	var items: Array = []
 	var charms: Array = []
 	for i in s.slots.size():
-		var d: Dictionary = RunData.SHOP_ITEMS[s.slots[i]]
+		var d: Dictionary = Content.def(s.slots[i])
 		if d.kind == "item":
 			items.append({"index": i, "name": d.name, "desc": d.desc})
 		else:
@@ -883,7 +883,7 @@ func buy(index: int, target: int = -1) -> String:
 		return "Not enough gold."
 	match o.type:
 		"item":
-			var d: Dictionary = RunData.SHOP_ITEMS[o.id]
+			var d: Dictionary = Content.def(o.id)
 			if d.kind == "instant":
 				if o.id == "heart":
 					s.lives += 1
@@ -911,7 +911,7 @@ func buy(index: int, target: int = -1) -> String:
 
 
 func sell_value(slot: int) -> int:
-	return maxi(1, int(RunData.SHOP_ITEMS[s.slots[slot]].price) / 2)
+	return maxi(1, int(Content.def(s.slots[slot]).price) / 2)
 
 
 func sell(slot: int) -> String:
@@ -949,10 +949,10 @@ func _roll_offers(kind: String) -> Array:
 			var c := {"rank": _rng.randi_range(1, 13), "suit": _rng.randi_range(0, 3), "spell": ""}
 			out.append({"type": "card", "card": c, "price": _card_price(c), "sold": false})
 	else:
-		var spells: Array = RunData.SPELLS.keys()
+		var spells: Array = Content.ids("spell")
 		_shuffle(spells)
 		for i in 3:
-			var sp: Dictionary = RunData.SPELLS[spells[i]]
+			var sp: Dictionary = Content.def(spells[i])
 			out.append({"type": "spell", "id": spells[i], "price": sp.price, "sold": false})
 		var special := _special_card()
 		out.append({"type": "card", "card": special, "price": _card_price(special) + (3 if special.spell != "" else 0), "sold": false})
@@ -962,8 +962,8 @@ func _roll_offers(kind: String) -> Array:
 
 func _item_offer(rarity: String, taken: Array) -> Dictionary:
 	var pool: Array = []
-	for id in RunData.SHOP_ITEMS:
-		var d: Dictionary = RunData.SHOP_ITEMS[id]
+	for id in Content.shop_ids():
+		var d: Dictionary = Content.def(id)
 		if d.rarity != rarity or (d.kind == "charm" and has_charm(id)):
 			continue
 		if taken.any(func(o): return o.get("id", "") == id):
@@ -972,14 +972,14 @@ func _item_offer(rarity: String, taken: Array) -> Dictionary:
 	if pool.is_empty() and rarity != "common":
 		return _item_offer("common", taken)
 	var id: String = pool[_rng.randi_range(0, pool.size() - 1)]
-	return {"type": "item", "id": id, "price": RunData.SHOP_ITEMS[id].price, "sold": false}
+	return {"type": "item", "id": id, "price": Content.def(id).price, "sold": false}
 
 
 func _special_card() -> Dictionary:
 	var roll := _rng.randf()
 	if roll < 0.4:
 		return {"rank": 13, "suit": [0, 3][_rng.randi_range(0, 1)], "spell": ""}
-	var spells: Array = RunData.SPELLS.keys()
+	var spells: Array = Content.ids("spell")
 	return {"rank": _rng.randi_range(1, 4), "suit": _rng.randi_range(0, 3), "spell": spells[_rng.randi_range(0, spells.size() - 1)]}
 
 

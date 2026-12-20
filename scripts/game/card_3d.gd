@@ -13,7 +13,6 @@ const SUIT_FILES := ["Clubs", "Diamonds", "Hearts", "Spades"]
 const CARD_SHADER := preload("res://scripts/game/card.gdshader")
 const HOVER_SCALE := 1.15
 const THICKNESS := 0.0016
-const SPELL_INFO := RunData.SPELLS
 
 static var _tex_cache := {}
 
@@ -126,7 +125,7 @@ func set_face(rank: int, suit: int, spell: String = "") -> void:
 		_spell_label.rotation.x = -PI / 2
 		_spell_label.position = Vector3(0, THICKNESS / 2 + 0.0008, H * 0.33)
 		_visual.add_child(_spell_label)
-	var info: Dictionary = SPELL_INFO.get(spell, {"name": spell, "color": Color.WHITE})
+	var info: Dictionary = Content.def(spell) if Content.has_id(spell) else {"name": spell, "color": Color.WHITE}
 	_spell_label.text = str(info.name).to_upper()
 	_spell_label.modulate = info.color
 	_spell_label.visible = true

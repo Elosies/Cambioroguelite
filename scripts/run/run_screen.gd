@@ -203,7 +203,7 @@ func _fill_slots() -> void:
 		if i >= s.slots.size():
 			slots_box.add_child(UiStyle.label("  - empty -", 15, Color(0.35, 0.33, 0.3)))
 			continue
-		var d: Dictionary = RunData.SHOP_ITEMS[s.slots[i]]
+		var d: Dictionary = Content.def(s.slots[i])
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		slots_box.add_child(row)
@@ -228,7 +228,7 @@ func _fill_boss() -> void:
 	boss_box.add_child(UiStyle.label("THIS STAGE'S BOSS", 15, UiStyle.DIM))
 	boss_box.add_child(UiStyle.label(b.name, 22, UiStyle.ACCENT))
 	for c in b.cheats:
-		var d: Dictionary = RunData.CHEATS[c]
+		var d: Dictionary = Content.def(c)
 		var l := UiStyle.label("• %s: %s" % [d.name, d.desc], 13, UiStyle.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(300, 0)
@@ -335,13 +335,13 @@ func _offer_box(i: int, o: Dictionary) -> Control:
 	var color := UiStyle.TEXT
 	match o.type:
 		"item":
-			var d: Dictionary = RunData.SHOP_ITEMS[o.id]
+			var d: Dictionary = Content.def(o.id)
 			title = d.name
 			kind = "%s %s" % [d.rarity, d.kind]
 			desc = d.desc
 			color = RunData.RARITY_COLORS[d.rarity]
 		"spell":
-			var d: Dictionary = RunData.SPELLS[o.id]
+			var d: Dictionary = Content.def(o.id)
 			title = "Spell: " + d.name
 			kind = "%s spell - pick a card" % d.rarity
 			desc = d.desc
@@ -351,8 +351,8 @@ func _offer_box(i: int, o: Dictionary) -> Control:
 			kind = "card for your deck (worth %d)" % CambioGame.point_value(o.card.rank, o.card.suit)
 			desc = "Adds this card to your deck."
 			if o.card.spell != "":
-				desc += " " + RunData.SPELLS[o.card.spell].desc
-				color = RunData.SPELLS[o.card.spell].color
+				desc += " " + Content.def(o.card.spell).desc
+				color = Content.def(o.card.spell).color
 	v.add_child(UiStyle.label(title, 18, color))
 	v.add_child(UiStyle.label(kind, 12, UiStyle.DIM))
 	var dl := UiStyle.label(desc, 13)
@@ -453,7 +453,7 @@ func _fill_deck() -> void:
 		"remove":
 			deck_title.text = "REMOVE A CARD for $%d   (deck %d, minimum %d)" % [Run.removal_cost(), deck.size(), RunData.MIN_DECK]
 		"spell":
-			var sp: Dictionary = RunData.SPELLS[Run.s.shop.offers[pending_spell].id]
+			var sp: Dictionary = Content.def(Run.s.shop.offers[pending_spell].id)
 			deck_title.text = "CAST %s on which card?  %s" % [sp.name.to_upper(), sp.desc]
 		_:
 			var red := 0
@@ -476,9 +476,9 @@ func _fill_deck() -> void:
 		b.add_theme_font_size_override("font_size", 18)
 		var col := Color(0.95, 0.35, 0.3) if c.suit in [1, 2] else UiStyle.TEXT
 		if c.spell != "":
-			col = RunData.SPELLS[c.spell].color
+			col = Content.def(c.spell).color
 			b.text += "*"
-			b.tooltip_text = RunData.card_name(c) + "\n" + RunData.SPELLS[c.spell].desc
+			b.tooltip_text = RunData.card_name(c) + "\n" + Content.def(c.spell).desc
 		else:
 			b.tooltip_text = RunData.card_name(c)
 		b.add_theme_color_override("font_color", col)
