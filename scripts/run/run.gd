@@ -265,7 +265,6 @@ func start_game() -> void:
 	var game_index: int = s.progress.get("game", s.progress.get("round", s.progress.get("games", 0)))
 	var seed_val: int = absi(hash([s.seed_text, stage, s.phase, s.attempt, game_index])) + 1
 	game = CambioGame.new(names, seed_val, seat_mods, _build_stack(phase_name() == "boss"))
-	game.spell_owner = PLAYER
 	ais.clear()
 	for seat in range(1, names.size()):
 		var cheats: Array = s.boss.cheats if phase_name() == "boss" else []
@@ -273,12 +272,8 @@ func start_game() -> void:
 		ais[seat] = CambioAI.new(seat, personalities[seat], sk, cheats, seed_val + seat * 7919)
 	if autopilot:
 		autopilot = CambioAI.new(PLAYER, "shark", autopilot.skill, [], seed_val + 13)
-	game.start(s.deck)
-	if has_charm("spyglass") and names.size() > 1:
-		var pool: Array = []
-		for seat in range(1, names.size()):
-			pool.append_array(game._cards_of(seat))
-		game.reveal_card(pool[_rng.randi_range(0, pool.size() - 1)], PLAYER)
+	game.start(s.deck, PLAYER)
+	_fire("game_start", {"seat": PLAYER, "opponents": names.size() - 1})
 	in_game = true
 	_game_done = false
 	_used_items.clear()
@@ -548,14 +543,13 @@ func _track(e: Dictionary) -> void:
 			if e.seat == PLAYER:
 				if e.ok:
 					s.stats.matches += 1
-					if has_charm("sticky_fingers"):
-						_earn(1)
-						_events.append({"to": -1, "type": "log", "text": "Sticky Fingers: +$1."})
 				else:
 					s.stats.misses += 1
 		"cambio":
 			if e.seat == PLAYER:
 				s.stats.cambios += 1
+		"effect":
+			_run_action({"effect": e, "owner": e.owner, "source": e.source}, {"seat": e.seat})
 
 
 func _build_view() -> Dictionary:
@@ -620,13 +614,15 @@ func _on_game_end() -> void:
 	if game.seat_count() > 1 and game.winners().has(PLAYER):
 		st.wins += 1
 	var lines: Array = []
-	var golden := 0
-	for id in game._cards_of(PLAYER):
-		if game._spell(id) == "golden":
-			golden += 1
-	if golden > 0:
-		_earn(2 * golden)
-		lines.append("Golden cards: +$%d" % (2 * golden))
+	var gains := {}
+	# game_end fires once for the stack (charms) and once for every card still in a hand (its spell).
+	_fire("game_end", {"seat": PLAYER, "gains": gains})
+	for seat in game.seat_count():
+		for id in game._cards_of(seat):
+			var ctx := {"seat": seat, "holder": seat, "gains": gains, "card": id, "card_owner": game.cards[id].get("owner", -1)}
+			Triggers.fire("game_end", ctx, null, _run_action, game._spell(id))
+	for label: String in gains:
+		lines.append("%s: +$%d" % [label, gains[label]])
 	var p: Dictionary = s.progress
 	var done := false
 	var passed := false
@@ -737,10 +733,9 @@ func _finish_phase(passed: bool) -> void:
 	else:
 		title = "%s FAILED" % RunData.PHASE_TITLES[phase_name()]
 		var gameover := false
-		if has_charm("phoenix"):
-			s.slots.erase("phoenix")
-			lines.append("Your Phoenix Feather burns away instead of a life.")
-		else:
+		var loss := {"seat": PLAYER, "prevented": false, "lines": lines}
+		Triggers.fire("life_lost", loss, _build_stack(phase_name() == "boss"), _run_action)
+		if not loss.prevented:
 			s.lives -= 1
 			s.stats.lives_lost += 1
 			lines.append("You lose a life. %d left." % s.lives)
@@ -1007,8 +1002,44 @@ func _card_price(c: Dictionary) -> int:
 # =========================================================================
 
 func _earn(amount: int) -> void:
+	amount = int(stat("gold_gain", amount))
 	s.gold += amount
 	s.stats.gold_earned += amount
+
+
+## Fires a run-level trigger event against the current charms/cheats.
+func _fire(on: String, ctx: Dictionary) -> void:
+	Triggers.fire(on, ctx, _build_stack(phase_name() == "boss"), _run_action)
+
+
+## Executes one trigger action that affects the run (gold, lives, the board at game start).
+func _run_action(entry: Dictionary, ctx: Dictionary) -> void:
+	var e: Dictionary = entry.effect
+	var source: String = entry.get("source", "")
+	var name: String = Content.def(source).get("name", source) if Content.has_id(source) else source
+	match e.get("do", ""):
+		"gain_gold":
+			var value := int(e.get("value", 0))
+			_earn(value)
+			if ctx.has("gains"):
+				var label: String = e.get("label", name)
+				ctx.gains[label] = int(ctx.gains.get(label, 0)) + int(stat("gold_gain", value))
+			elif e.has("text"):
+				_events.append({"to": -1, "type": "log", "text": e.text.format({"source": name, "value": value})})
+		"reveal_random_opponent_card":
+			var pool: Array = []
+			for seat in range(1, game.seat_count()):
+				pool.append_array(game._cards_of(seat))
+			if not pool.is_empty():
+				game.reveal_card(pool[_rng.randi_range(0, pool.size() - 1)], PLAYER)
+		"prevent_life_loss":
+			ctx["prevented"] = true
+			if e.get("consume", false):
+				s.slots.erase(source)
+			if e.has("text"):
+				ctx.lines.append(e.text.format({"source": name}))
+		_:
+			push_error("Run: unknown trigger action '%s'" % e.get("do", ""))
 
 
 func _shuffle(arr: Array) -> void:

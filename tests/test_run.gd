@@ -17,10 +17,9 @@ const CHARM_MODS := {
 	"oracle": {"peeks": 99},
 	"iron_gut": {"no_penalty": true},
 	"lead_weight": {"score_offset": -2},
-	"double_agent": {"free_give": true},
 	"cold_hands": {"red_king": 10},
 }
-const NON_MOD_SLOTS := ["midas", "sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
+const NON_MOD_SLOTS := ["double_agent", "midas", "sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
 ## Boss cheats that change the boss seat's mods (stage 1: turn cap 8).
 const BOSS_MODS := {
 	"overtime": {"turn_limit": 10},
@@ -173,13 +172,12 @@ func test_hand_size_and_peeks() -> void:
 
 
 func _set_card(g: G, id: int, rank: int, suit: int, spell: String = "") -> void:
-	g.cards[id] = {"rank": rank, "suit": suit, "spell": spell}
+	g.cards[id] = {"rank": rank, "suit": suit, "spell": spell, "owner": g.cards[id].get("owner", -1)}
 
 
 func test_spells() -> void:
 	var g := G.new(["P", "AI"], 21)
-	g.spell_owner = 0
-	g.start()
+	g.start([], 0)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	var theirs: Array = g._cards_of(1)
@@ -218,8 +216,7 @@ func test_spells() -> void:
 
 func test_anchor() -> void:
 	var g := G.new(["P", "AI"], 31)
-	g.spell_owner = 0
-	g.start()
+	g.start([], 0)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	var theirs: Array = g._cards_of(1)
@@ -249,8 +246,7 @@ func test_anchor() -> void:
 	check(g.attempt_match(1, mine[0]) != "", "can't match an anchored card")
 	# An AI's anchor card is just a normal card.
 	var g2 := G.new(["P", "AI"], 32)
-	g2.spell_owner = 0
-	g2.start()
+	g2.start([], 0)
 	_play(g2)
 	var t3 := g2._draw_from_deck()
 	var a: Array = g2._cards_of(1)
@@ -265,7 +261,7 @@ func test_anchor() -> void:
 
 
 func test_mods() -> void:
-	var g := G.new(["P", "AI"], 41, [{"no_penalty": true, "red_king": 10, "score_offset": -2, "free_give": true}, {}], _stack([], ["midas"]))
+	var g := G.new(["P", "AI"], 41, [{"no_penalty": true, "red_king": 10, "score_offset": -2}, {}], _stack(["double_agent"], ["midas"]))
 	g.start()
 	_play(g)
 	var mine: Array = g._cards_of(0)
@@ -335,6 +331,24 @@ func test_custom_deck() -> void:
 # =========================================================================
 
 ## A headless run in the given phase (0 qualifier, 1 tourney, 2 boss).
+## Plays one match attempt by `seat` in a real game built with the run's stack and feeds the
+## resulting events to the run, like the UI does.
+func _track_match(run, seat: int, ok: bool) -> void:
+	var g := G.new(["P", "AI"], 61 + seat, [{}, {}], run._build_stack(false))
+	g.start([], 0)
+	_play(g)
+	var mine: Array = g._cards_of(seat)
+	var top := g._draw_from_deck()
+	_set_card(g, top, 5, 0)
+	_set_card(g, mine[0], 5 if ok else 6, 1)
+	g._put_on_discard(top)
+	g.current = 1 - seat
+	g.events.clear()
+	g.attempt_match(seat, mine[0])
+	for e: Dictionary in g.events:
+		run._track(e)
+
+
 func _mk_run(slots: Array = [], phase: int = 0, cheats: Array = []):
 	var run = RUN_SCRIPT.new()
 	run.headless = true
@@ -388,13 +402,13 @@ func test_charm_economy() -> void:
 	var run = _mk_run()
 	# Sticky Fingers: +$1 per own successful match, nothing else.
 	var gold: int = run.s.gold
-	run._track({"type": "match", "seat": 0, "ok": true})
+	_track_match(run, 0, true)
 	check(run.s.gold == gold and run.s.stats.matches == 1, "no charm: a match pays nothing")
 	run.s.slots = ["sticky_fingers"]
-	run._track({"type": "match", "seat": 0, "ok": true})
+	_track_match(run, 0, true)
 	check(run.s.gold == gold + 1 and run.s.stats.gold_earned == 1, "sticky fingers: +$1 per match")
-	run._track({"type": "match", "seat": 1, "ok": true})
-	run._track({"type": "match", "seat": 0, "ok": false})
+	_track_match(run, 1, true)
+	_track_match(run, 0, false)
 	check(run.s.gold == gold + 1 and run.s.stats.misses == 1, "sticky fingers ignores opponents and misses")
 	run._track({"type": "cambio", "seat": 0})
 	check(run.s.stats.cambios == 1, "own cambio is counted")
@@ -765,8 +779,7 @@ func test_card_value_matrix() -> void:
 	st.add_source(1, Content.def("midas").effects, "midas")
 	st.add_source(2, Content.def("heartbreak").effects, "heartbreak")
 	var g := G.new(["A", "B"], 91, [{"red_king": 10}, {}], st)
-	g.spell_owner = 0
-	g.start()
+	g.start([], 0)
 	var ids: Array = g._cards_of(0)
 	var cases := [
 		[0, 13, 2, "", 10],        # red king of Hearts: reduced, not doubled
@@ -791,8 +804,7 @@ func test_card_value_matrix() -> void:
 ## The AI's remembered-card value uses the same scoring hooks as the rules.
 func test_ai_valuation() -> void:
 	var g := G.new(["P", "AI"], 81, [{}, {"red_king": 10}], _stack([], ["heartbreak"]))
-	g.spell_owner = 0
-	g.start()
+	g.start([], 0)
 	_play(g)
 	var ai := CambioAI.new(1, "shark", 1.0, [], 3)
 	var id: int = g._cards_of(1)[0]
@@ -808,7 +820,7 @@ func test_ai_valuation() -> void:
 		ai.memory[id] = [c[0], c[1]]
 		check(is_equal_approx(ai._value(g, id), c[3]), "AI value rank %d suit %d spell '%s' = %.1f (got %.1f)" % [c[0], c[1], c[2], c[3], ai._value(g, id)])
 	check(ai._value(g, g._cards_of(1)[1]) == CambioAI.UNKNOWN_VALUE, "unknown cards are valued at 6.5")
-	g.spell_owner = 1
+	g.cards[id].owner = 1
 	_set_card(g, id, 2, 0, "thorn")
 	ai.memory[id] = [2, 0]
 	check(is_equal_approx(ai._value(g, id), 2.0), "thorn is harmless to its owner")

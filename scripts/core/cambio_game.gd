@@ -22,10 +22,9 @@ const DEFAULT_MODS := {
 	"no_penalty": false,    # wrong matches cost no penalty card
 	"red_king": 20,         # value of red kings in this seat's hand
 	"score_offset": 0,      # added to this seat's final score
-	"free_give": false,     # matching someone else's card doesn't cost a card
 }
-## Scoring hooks (midas, hollow, thorn, heartbreak, heart_seal, ...) live in `effects`.
-## Card spells. The anchor effect refers to `spell_owner` (the run's player).
+## Scoring hooks (midas, hollow, thorn, heartbreak, heart_seal, ...) live in `effects`, and so do
+## the event triggers (match_success, card_discarded, card_given); see Triggers.
 ## Spell names and colors live in the content registry (Content).
 
 var names: Array = []
@@ -39,8 +38,7 @@ var extra_turns: Array = []      # per seat, granted mid-round
 var bonus: Array = []            # per seat score adjustments from spells
 var free_peeks: Array = []       # per seat {"own": n, "other": n} from items
 var stuck := {}                  # card id -> true: anchored, can't leave its hand
-var spell_owner := -1            # seat whose anchor/thorn spells apply
-var cards := {}                  # id -> {rank, suit, spell}
+var cards := {}                  # id -> {rank, suit, spell, owner}; owner = seat the card belongs to (-1 none)
 var deck: Array = []             # card ids, draw from back
 var discard: Array = []          # card ids, top is back
 var phase: Phase = Phase.PEEK
@@ -109,10 +107,11 @@ static func standard_deck() -> Array:
 
 
 ## `custom_deck` is an Array of {rank, suit, spell}; empty means a standard 52-card deck.
-func start(custom_deck: Array = []) -> void:
+## `deck_owner` is the seat the cards belong to (-1: nobody); owner-bound spells only work for it.
+func start(custom_deck: Array = [], deck_owner: int = -1) -> void:
 	var fresh: Array = []
 	for c in (standard_deck() if custom_deck.is_empty() else custom_deck):
-		fresh.append({"rank": int(c.rank), "suit": int(c.suit), "spell": str(c.get("spell", ""))})
+		fresh.append({"rank": int(c.rank), "suit": int(c.suit), "spell": str(c.get("spell", "")), "owner": int(c.get("owner", deck_owner))})
 	_shuffle(fresh)
 	for c in fresh:
 		var id := _new_id()
@@ -191,7 +190,9 @@ func discard_held(seat: int) -> String:
 	_put_on_discard(id)
 	_log("%s discards the %s." % [names[seat], _label(id)])
 	var rank: int = cards[id].rank
-	if rank == 7 or _spell(id) == "echo":
+	var ctx := {"seat": seat}
+	_fire("card_discarded", ctx, id)
+	if rank == 7 or ctx.get("peek_own", false):
 		turn_state = Turn.PEEK_OWN
 		_log("%s may peek at one of their own cards." % names[seat])
 	elif rank == 8 and _has_other_cards(seat):
@@ -302,9 +303,11 @@ func attempt_match(seat: int, card_id: int) -> String:
 		hands[owner][hands[owner].find(card_id)] = null
 		discard.append(card_id)
 		events.append({"to": -1, "type": "match", "ok": true, "seat": seat, "card": card_id})
+		var ctx := {"seat": seat, "holder": owner}
+		_fire("match_success", ctx, card_id)
 		if owner == seat:
 			_log("%s matches the %s!" % [names[seat], _label(card_id)])
-		elif mods[seat].free_give:
+		elif ctx.get("waive_give", false):
 			_log("%s matches %s's %s and owes nothing." % [names[seat], names[owner], _label(card_id)])
 		else:
 			_log("%s matches %s's %s and must give a card." % [names[seat], names[owner], _label(card_id)])
@@ -312,9 +315,7 @@ func attempt_match(seat: int, card_id: int) -> String:
 				_log("%s has nothing left to give." % names[seat])
 			else:
 				pending_gives[seat] = {"target": owner, "time": 0.0}
-		if _spell(card_id) == "bounty":
-			bonus[seat] -= 3
-			_log("Bounty! %s's score drops by 3." % names[seat])
+		_log_lines(ctx)
 		_check_empty_hands()
 	else:
 		_reveal(card_id, [])
@@ -343,10 +344,9 @@ func give_card(seat: int, card_id: int) -> String:
 	hands[seat][hands[seat].find(card_id)] = null
 	_add_to_hand(target, card_id)
 	_log("%s gives a card to %s." % [names[seat], names[target]])
-	if _spell(card_id) == "anchor" and seat == spell_owner:
-		stuck[card_id] = true
-		events.append({"to": -1, "type": "anchored", "seat": target, "card": card_id})
-		_log("The card is anchored in %s's hand!" % names[target])
+	var ctx := {"seat": seat, "target": target, "holder": target}
+	_fire("card_given", ctx, card_id)
+	_log_lines(ctx)
 	_check_empty_hands()
 	return ""
 
@@ -518,15 +518,16 @@ func hand_score(seat: int) -> int:
 ## What a card is worth while `holder` has it, including charms and spells.
 func card_value(id: int, holder: int) -> int:
 	var c: Dictionary = cards[id]
-	return score_card(c.rank, c.suit, c.get("spell", ""), holder)
+	return score_card(c.rank, c.suit, c.get("spell", ""), holder, c.get("owner", -1))
 
 
 ## Value of a face (rank/suit/spell) in `holder`'s hand; also used by the AI for remembered cards.
-func score_card(rank: int, suit: int, spell: String, holder: int) -> int:
+## `owner` is the seat the card belongs to (-1: nobody).
+func score_card(rank: int, suit: int, spell: String, holder: int, owner: int = -1) -> int:
 	var v := point_value(rank, suit)
 	if rank == 13 and v == 20:
 		v = mods[holder].red_king
-	var ctx := {"rank": rank, "suit": suit, "holder": holder, "spell_owner": spell_owner}
+	var ctx := {"rank": rank, "suit": suit, "holder": holder, "card_owner": owner}
 	return ScoreRules.apply_card(v, ctx, ScoreRules.card_hooks(effects, holder, spell))
 
 
@@ -777,6 +778,62 @@ func _face(id: int) -> Array:
 
 func _spell(id: int) -> String:
 	return cards[id].get("spell", "")
+
+
+## Hands every existing card to `seat` (for decks built outside start()).
+func set_card_owner(seat: int) -> void:
+	for id in cards:
+		cards[id]["owner"] = seat
+
+
+## Whether discarding card `id` after a draw gives `seat` a peek at an own card via a trigger
+## (rank 7 is a rule of its own). Used by the AI.
+func discard_grants_peek(seat: int, id: int) -> bool:
+	var ctx := {"seat": seat, "card": id, "card_owner": cards[id].get("owner", -1)}
+	for entry: Dictionary in Triggers.matching("card_discarded", ctx, effects, _spell(id)):
+		if entry.effect.get("do") == "peek_own":
+			return true
+	return false
+
+
+# --- Triggers ---------------------------------------------------------------
+
+## Fires event `on`. Rule actions (add_score, waive_give, peek_own, stick) are handled here;
+## actions for the run (gold, ...) go out as "effect" events. Log lines of effects are
+## collected in ctx.lines; the caller writes them with _log_lines().
+func _fire(on: String, ctx: Dictionary, card_id: int = -1) -> void:
+	var spell := ""
+	if card_id != -1:
+		spell = _spell(card_id)
+		ctx["card"] = card_id
+		ctx["card_owner"] = cards[card_id].get("owner", -1)
+	ctx["lines"] = []
+	Triggers.fire(on, ctx, effects, _act, spell)
+
+
+func _act(entry: Dictionary, ctx: Dictionary) -> void:
+	var e: Dictionary = entry.effect
+	match e.do:
+		"add_score":
+			bonus[ctx.seat] += int(e.value)
+		"waive_give":
+			ctx["waive_give"] = true
+		"peek_own":
+			ctx["peek_own"] = true
+		"stick":
+			stuck[ctx.card] = true
+			events.append({"to": -1, "type": "anchored", "seat": ctx.target, "card": ctx.card})
+		_:
+			events.append({"to": -1, "type": "effect", "do": e.do, "value": e.get("value", 0), "seat": ctx.seat,
+				"source": entry.source, "owner": entry.owner, "text": e.get("text", ""), "label": e.get("label", "")})
+			return
+	if e.has("text"):
+		ctx.lines.append(e.text.replace("{actor}", names[ctx.seat]).replace("{target}", names[ctx.get("target", ctx.seat)]))
+
+
+func _log_lines(ctx: Dictionary) -> void:
+	for line: String in ctx.get("lines", []):
+		_log(line)
 
 
 func _label(id: int) -> String:
