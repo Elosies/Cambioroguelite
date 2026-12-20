@@ -15,6 +15,7 @@ const RUN_SCENE := "res://scenes/run.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
 const PLAYER := 0
 const PLAYER_NAME := "You"
+const BOSS_SEAT := 1
 
 var active := false        # a run is loaded
 var in_game := false       # a local game is being played
@@ -206,11 +207,11 @@ func begin_phase() -> void:
 
 
 func qualifier_limit() -> int:
-	return RunData.qualifier_threshold(s.stage) + (6 if has_charm("second_wind") else 0)
+	return int(stat("qualifier_threshold", RunData.qualifier_threshold(s.stage)))
 
 
 func turn_cap() -> int:
-	return RunData.turn_cap(s.stage)
+	return int(stat("turn_cap", RunData.turn_cap(s.stage)))
 
 
 func phase_description() -> String:
@@ -292,50 +293,53 @@ func start_game() -> void:
 
 
 func _player_mods() -> Dictionary:
-	var m := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
-	if has_charm("hourglass"):
-		m.turn_limit += 2
-	if has_charm("third_eye"):
-		m.peeks += 1
-	if has_charm("oracle"):
-		m.peeks = 99
-	if has_charm("iron_gut"):
-		m.no_penalty = true
-	if has_charm("lead_weight"):
-		m.score_offset = -2
-	if has_charm("midas"):
-		m.midas = true
-	if has_charm("double_agent"):
-		m.free_give = true
-	if phase_name() == "boss":
-		if s.boss.cheats.has("blindfold"):
-			m.peeks = maxi(0, m.peeks - 1)
-		if s.boss.cheats.has("heavy_crown"):
-			m.red_king = 30
-		if s.boss.cheats.has("heartbreak"):
-			m.double_off_suit = true
-	if has_charm("cold_hands"):
-		m.red_king = 10
-	return m
+	var base := {"turn_limit": turn_cap(), "peeks": CambioGame.INITIAL_PEEKS}
+	return _seat_mods(PLAYER, base, phase_name() == "boss")
 
 
 func _boss_mods() -> Dictionary:
-	var c: Array = s.boss.cheats
-	var m := {"turn_limit": turn_cap()}
-	if c.has("overtime"):
-		m.turn_limit += 2
-	if c.has("short_hand"):
-		m.hand_size = 3
-		m.peeks = 1
-		m.turn_limit -= 2
-	if c.has("xray"):
-		m.peeks = 3
-	if c.has("slippery"):
-		m.no_penalty = true
-	if c.has("crooked"):
-		m.score_offset = -1
-	if c.has("heart_seal"):
-		m.hearts_four = true
+	return _seat_mods(BOSS_SEAT, {"turn_limit": turn_cap()}, true)
+
+
+## Resolves a run-level stat (economy, thresholds, ...) for the player.
+func stat(name: String, base: Variant = 0) -> Variant:
+	return _build_stack(false).stat(PLAYER, name, base)
+
+
+## Registers the effects of the owned charms and (when `with_boss`) the boss
+## cheats. Single place where later sources (stage effects, synergies) hook in.
+func _build_stack(with_boss: bool) -> EffectStack:
+	var stack := EffectStack.new()
+	for src: Array in _effect_sources(with_boss):
+		stack.add_source(src[0], Content.def(src[1]).get("effects", []), src[1])
+	return stack
+
+
+func _effect_sources(with_boss: bool) -> Array:
+	var sources: Array = []
+	for id: String in s.get("slots", []):
+		sources.append([PLAYER, id])
+	if with_boss:
+		for id: String in s.boss.cheats:
+			sources.append([BOSS_SEAT, id])
+	return sources
+
+
+## Seat mods = `base` plus every stat touched by an effect of the owned charms
+## and (when `with_boss`) the boss cheats, resolved through the EffectStack.
+func _seat_mods(seat: int, base: Dictionary, with_boss: bool) -> Dictionary:
+	var stack := _build_stack(with_boss)
+	var touched := {}
+	for src: Array in _effect_sources(with_boss):
+		for e: Dictionary in Content.def(src[1]).get("effects", []):
+			var target: String = e.get("target", EffectStack.TARGET_SELF)
+			var hits: bool = target == EffectStack.TARGET_ALL \
+				or (target == EffectStack.TARGET_SELF) == (src[0] == seat)
+			if hits and CambioGame.DEFAULT_MODS.has(e.stat):
+				touched[e.stat] = true
+	var m := base.duplicate()
+	for name: String in touched:
+		m[name] = stack.stat(seat, name, m.get(name, CambioGame.DEFAULT_MODS[name]))
 	return m
 
 
@@ -720,9 +724,13 @@ func _finish_phase(passed: bool) -> void:
 				reward = 8 + s.stage
 				s.stats.bosses += 1
 				lines.append("Boss defeated: $%d" % reward)
-		if has_charm("golden_touch"):
-			reward += 3
-			lines.append("Golden Touch: +$3")
+		var bonus := int(stat("phase_reward_bonus", 0))
+		if bonus > 0:
+			reward += bonus
+			for id: String in s.slots:
+				for e: Dictionary in Content.def(id).get("effects", []):
+					if e.stat == "phase_reward_bonus" and e.op == "add":
+						lines.append("%s: +$%d" % [Content.def(id).name, int(e.value)])
 		_earn(reward)
 		title = "%s CLEARED" % RunData.PHASE_TITLES[phase_name()]
 		s.result = {"passed": true, "title": title, "lines": lines, "reward": reward, "gameover": false}
@@ -813,7 +821,7 @@ func has_charm(id: String) -> bool:
 
 
 func interest_cap() -> int:
-	return 10 if has_charm("piggy_bank") else 5
+	return int(stat("interest_cap", 5))
 
 
 func open_shop() -> void:
@@ -847,7 +855,7 @@ func leave_shop() -> void:
 
 
 func price(offer: Dictionary) -> int:
-	return maxi(1, int(offer.price) - (1 if has_charm("coupon") else 0))
+	return maxi(1, int(offer.price) - int(stat("shop_discount", 0)))
 
 
 func reroll_cost() -> int:
