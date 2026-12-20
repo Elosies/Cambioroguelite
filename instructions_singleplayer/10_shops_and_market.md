@@ -55,10 +55,10 @@ func _roll_offers(kind: String) -> Array:
 			var c := {"rank": _rng.randi_range(1, 13), "suit": _rng.randi_range(0, 3), "spell": ""}
 			out.append({"type": "card", "card": c, "price": _card_price(c), "sold": false})
 	else:
-		var spells: Array = RunData.SPELLS.keys()
+		var spells: Array = Content.ids("spell")
 		_shuffle(spells)
 		for i in 3:
-			var sp: Dictionary = RunData.SPELLS[spells[i]]
+			var sp: Dictionary = Content.def(spells[i])
 			out.append({"type": "spell", "id": spells[i], "price": sp.price, "sold": false})
 		var special := _special_card()
 		out.append({"type": "card", "card": special, "price": _card_price(special) + (3 if special.spell != "" else 0), "sold": false})
@@ -71,8 +71,8 @@ Picking an item of a given rarity, skipping charms you already own and duplicate
 ```gdscript
 func _item_offer(rarity: String, taken: Array) -> Dictionary:
 	var pool: Array = []
-	for id in RunData.SHOP_ITEMS:
-		var d: Dictionary = RunData.SHOP_ITEMS[id]
+	for id in Content.shop_ids():                      # charms + items + instants, in data order
+		var d: Dictionary = Content.def(id)
 		if d.rarity != rarity or (d.kind == "charm" and has_charm(id)):
 			continue
 		if taken.any(func(o): return o.get("id", "") == id):     # Python: any(o.get("id") == id for o in taken)
@@ -81,7 +81,7 @@ func _item_offer(rarity: String, taken: Array) -> Dictionary:
 	if pool.is_empty() and rarity != "common":
 		return _item_offer("common", taken)                      # fall back instead of crashing
 	var id: String = pool[_rng.randi_range(0, pool.size() - 1)]
-	return {"type": "item", "id": id, "price": RunData.SHOP_ITEMS[id].price, "sold": false}
+	return {"type": "item", "id": id, "price": Content.def(id).price, "sold": false}
 ```
 
 The market's **special card** is either a black king (worth −1) or a low card that already carries a spell:
@@ -90,7 +90,7 @@ The market's **special card** is either a black king (worth −1) or a low card 
 func _special_card() -> Dictionary:
 	if _rng.randf() < 0.4:
 		return {"rank": 13, "suit": [0, 3][_rng.randi_range(0, 1)], "spell": ""}
-	var spells: Array = RunData.SPELLS.keys()
+	var spells: Array = Content.ids("spell")
 	return {"rank": _rng.randi_range(1, 4), "suit": _rng.randi_range(0, 3), "spell": spells[_rng.randi_range(0, spells.size() - 1)]}
 
 
@@ -124,10 +124,9 @@ func buy(index: int, target: int = -1) -> String:
 		return "Not enough gold."
 	match o.type:
 		"item":
-			var d: Dictionary = RunData.SHOP_ITEMS[o.id]
+			var d: Dictionary = Content.def(o.id)
 			if d.kind == "instant":
-				if o.id == "heart":
-					s.lives += 1
+				_fire_item(o.id, "purchase", {"seat": PLAYER})   # runs the item's "purchase" effects (Heart: gain_life)
 			else:
 				if s.slots.size() >= RunData.MAX_SLOTS:
 					return "All %d slots are full. Sell something first." % RunData.MAX_SLOTS
@@ -159,7 +158,7 @@ That card keeps the spell for the rest of the run, because `start_game` deals fr
 
 ```gdscript
 func price(offer: Dictionary) -> int:
-	return maxi(1, int(offer.price) - (1 if has_charm("coupon") else 0))
+	return maxi(1, int(offer.price) - int(stat("shop_discount", 0)))   # Coupon, Clearance Sale, ...
 
 func reroll_cost() -> int:
 	return (3 if s.shop.kind == "market" else 2) + s.shop.rerolls
@@ -168,7 +167,7 @@ func removal_cost() -> int:
 	return 3 + s.shop.get("removals", 0)          # rises for the whole run
 
 func sell_value(slot: int) -> int:
-	return maxi(1, int(RunData.SHOP_ITEMS[s.slots[slot]].price) / 2)
+	return maxi(1, int(Content.def(s.slots[slot]).price) / 2)
 
 
 func remove_card(index: int) -> String:
@@ -205,9 +204,9 @@ func leave_shop() -> void:
 
 | You want | Do this |
 |---|---|
-| A new charm/item | add a row to `RunData.SHOP_ITEMS`; implement the effect (Chapter 5.2 table). It shows up in shops automatically. |
-| A new instant (like Heart) | add a row with `"kind": "instant"` and an `if o.id == "..."` branch in `buy` |
-| A new spell | add a row to `RunData.SPELLS` and implement it in `CambioGame.card_value` / its hook (Chapter 3) |
+| A new charm/item | add a row (with its `effects`) to `scripts/content/charms.gd` or `items.gd` (Chapter 5.8). It shows up in shops automatically. |
+| A new instant (like Heart) | add a row with `"kind": "instant"` and a `{"on": "purchase", "do": ...}` effect; no change in `buy` |
+| A new spell | add a row to `scripts/content/spells.gd` with hook/trigger effects (Chapter 5.3, 5.7) |
 | A different shop layout | change `_roll_offers` only |
 
 ## Check it works

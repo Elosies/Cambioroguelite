@@ -23,7 +23,7 @@ var personality: Dictionary   # a row from RunData.PERSONALITIES
 var skill := 0.5              # 0..1: memory reliability and decision quality
 var cheats: Array = []        # boss cheats, e.g. ["marked_deck", "pickpocket"]
 var memory := {}              # card id -> [rank, suit]
-var used_pickpocket := false
+var swaps_used := 0
 
 var _rng := RandomNumberGenerator.new()
 ```
@@ -85,7 +85,7 @@ func _value(game: CambioGame, id: int) -> float:
 		return UNKNOWN_VALUE
 	var m: Array = memory[id]
 	var v := float(CambioGame.point_value(m[0], m[1]))
-	...  # hollow / midas / red_king / thorn, the same rules as CambioGame.card_value
+	...  # the real code asks game.score_card(...), so hooks (hollow, midas, thorn, ...) and red_king apply exactly as in the rules
 	return v
 
 
@@ -153,7 +153,7 @@ func _decide_start(game: CambioGame) -> Array:
 		var v := float(game.card_value(top, seat))
 		var worst := _worst_own(game, game._swappable(seat))
 		var deck_guess := UNKNOWN_VALUE
-		if cheats.has("marked_deck") and not game.deck.is_empty():     # CHEAT: knows the deck top
+		if _effects.flag(seat, "ai_sees_top_deck") and not game.deck.is_empty():     # CHEAT: knows the deck top
 			deck_guess = game.card_value(game.deck.back(), seat)
 		if worst != -1 and v <= personality.take_max and _value(game, worst) - v > personality.swap_margin + 0.5 and v < deck_guess + 1.0:
 			return ["take_discard", -1]
@@ -211,8 +211,7 @@ How *fast* it slams is a separate function, so `Run` can turn it into a timer:
 ```gdscript
 func reaction_time() -> float:
 	var base: float = lerpf(2.6, 0.9, skill) * float(personality.speed)
-	if cheats.has("quick_hands"):          # CHEAT
-		base *= 0.45
+	base *= float(_effects.stat(seat, "ai_reaction_mul", 1.0))     # CHEAT: quick_hands has mul 0.45
 	return base * _rng.randf_range(0.8, 1.25)
 
 
@@ -222,23 +221,23 @@ func think_time() -> float:                # pause before normal moves, so the t
 
 ## 6.5 Boss cheats inside the AI
 
-Some cheats are **rule mods** (Chapter 3), and `Run` applies them when it creates the game:
-`overtime`, `short_hand`, `xray`, `slippery`, `crooked`, `blindfold`, `heavy_crown`.
-Others are **behaviour**, and the AI handles them:
+Cheats are data (Chapter 5): a list of `effects`. Game-rule stats (`turn_limit`, `peeks`, `no_penalty`, `score_offset`, ...) and
+scoring hooks are applied by `Run`/`CambioGame` through the EffectStack. Cheats that change *AI behaviour* use the `ai_*` stats, and the AI
+registers its cheats in its own `EffectStack` (`_effects`) and reads them:
 
 | Cheat | Where |
 |---|---|
-| `marked_deck` | `_decide_start` peeks at `game.deck.back()` |
-| `quick_hands` | `reaction_time` ×0.45 |
-| `pickpocket` | `pickpocket_choice()`: once per game, after its first turn, if it holds a bad card |
+| `marked_deck` | `ai_sees_top_deck` (flag): the AI considers `game.deck.back()` |
+| `quick_hands` | `ai_reaction_mul` (`mul` 0.45): `reaction_time` is multiplied |
+| `pickpocket` | `ai_cheat_swaps` (`add` 1): `pickpocket_choice()` allows that many swaps per game, after its first turn, if it holds a bad card |
 
 ```gdscript
 ## Boss cheat: returns [own_id, victim_card_id] to steal-swap, or [].
 func pickpocket_choice(game: CambioGame, victim: int) -> Array:
-	if not cheats.has("pickpocket") or used_pickpocket:
+	if swaps_used >= int(_effects.stat(seat, "ai_cheat_swaps", 0)):
 		return []
 	...
-	used_pickpocket = true
+	swaps_used += 1
 	return [own, theirs[_rng.randi_range(0, theirs.size() - 1)]]
 ```
 
@@ -252,6 +251,8 @@ func _init(p_seat: int, p_personality: String, p_skill: float, p_cheats: Array =
 	personality = RunData.PERSONALITIES[p_personality]
 	skill = p_skill
 	cheats = p_cheats
+	for id in cheats:
+		_effects.add_source(seat, Content.def(id).get("effects", []), id)
 	if rng_seed == 0:
 		_rng.randomize()
 	else:

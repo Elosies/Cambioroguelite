@@ -12,7 +12,7 @@ flowchart TD
   O -->|phase not done| G[screen = game<br/>CONTINUE -> next game]
   O -->|phase done| F[_finish_phase passed?]
   F -->|yes| R1[reward gold<br/>screen = result]
-  F -->|no, phoenix| R2[burn phoenix<br/>retry]
+  F -->|no, life_lost prevented| R2[prevent_life_loss: burn phoenix<br/>retry]
   F -->|no| R3[lives -1]
   R3 -->|lives > 0| R2b[retry phase]
   R3 -->|lives = 0| D[game over<br/>delete save]
@@ -23,7 +23,7 @@ flowchart TD
 
 ## 9.1 `_on_game_end`: one `match` per phase
 
-The function starts with stats and the *golden* spell, which pay in every phase:
+The function starts with stats and the `game_end` event, which lets charms and spells pay in every phase (the *golden* spell is just a `game_end` effect with `gain_gold`):
 
 ```gdscript
 func _on_game_end() -> void:
@@ -34,13 +34,14 @@ func _on_game_end() -> void:
 	if game.seat_count() > 1 and game.winners().has(PLAYER):
 		st.wins += 1
 	var lines: Array = []                       # text for the end panel
-	var golden := 0
-	for id in game._cards_of(PLAYER):
-		if game._spell(id) == "golden":
-			golden += 1
-	if golden > 0:
-		_earn(2 * golden)
-		lines.append("Golden cards: +$%d" % (2 * golden))
+	var gains := {}                             # label -> gold, collected by gain_gold effects
+	_fire("game_end", {"seat": PLAYER, "gains": gains})          # charms
+	for seat in game.seat_count():
+		for id in game._cards_of(seat):                          # the spell of every card still in a hand
+			var ctx := {"seat": seat, "holder": seat, "gains": gains, "card": id, "card_owner": game.cards[id].get("owner", -1)}
+			Triggers.fire("game_end", ctx, null, _run_action, game._spell(id))
+	for label: String in gains:
+		lines.append("%s: +$%d" % [label, gains[label]])
 	var p: Dictionary = s.progress
 	var done := false
 	var passed := false
@@ -161,17 +162,18 @@ func _finish_phase(passed: bool) -> void:
 			"boss":
 				reward = 8 + s.stage
 				s.stats.bosses += 1
-		if has_charm("golden_touch"):
-			reward += 3
-		_earn(reward)
+		var bonus := int(stat("phase_reward_bonus", 0))   # Golden Touch, Ledger, ... (Ch. 5.7)
+		if bonus > 0:
+			reward += bonus                                  # (the real code also lists each charm's share in `lines`)
+		_earn(reward)                                        # applies `gold_gain` and fires `gold_gained`
 		title = "%s CLEARED" % RunData.PHASE_TITLES[phase_name()]
 		s.result = {"passed": true, "title": title, "lines": lines, "reward": reward, "gameover": false}
 	else:
 		title = "%s FAILED" % RunData.PHASE_TITLES[phase_name()]
 		var gameover := false
-		if has_charm("phoenix"):                    # extra life as a charm
-			s.slots.erase("phoenix")
-		else:
+		var loss := {"seat": PLAYER, "prevented": false, "lines": lines}
+		Triggers.fire("life_lost", loss, _build_stack(phase_name() == "boss"), _run_action)   # Phoenix: prevent_life_loss
+		if not loss.prevented:
 			s.lives -= 1
 			s.stats.lives_lost += 1
 			gameover = s.lives <= 0
@@ -233,7 +235,8 @@ Nothing here hard-codes difficulty. Each new stage reads the curve from `RunData
 | AI memory and speed | `RunData.skill(stage)` → `CambioAI.skill` |
 | Fewer turns | `RunData.turn_cap(stage)` |
 | Lower qualifier limit | `RunData.qualifier_threshold(stage)` |
-| More boss cheats | `RunData.boss_cheat_count(stage)` |
+| More boss cheats | `RunData.boss_cheat_count(stage)` (drawn from `Content.ids("cheat")`) |
+| Stage effects | one `stage_mod` per stage (`Run.pick_stage_mods`, Chapter 5.3) |
 | Better shop items (good for you) | `RunData.rarity_roll(rng, stage)` |
 
 ## Check it works

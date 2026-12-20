@@ -24,6 +24,25 @@ extends RefCounted
 
 const MAX_DEPTH := 8
 
+## Valid names, the single source of truth for ContentValidator and the docs.
+const WHO := ["owner", "enemy", "any"]
+const CONDITIONS := ["card_foreign", "has_opponents", "has_turn_limit"]
+## Fired by CambioGame; its actions are ENGINE_ACTIONS, anything else is forwarded to the Run.
+const ENGINE_EVENTS := ["match_success", "card_discarded", "card_given", "peek"]
+## Fired by the Run; its actions are RUN_ACTIONS.
+const RUN_EVENTS := ["game_start", "game_end", "life_lost", "gold_gained", "use", "purchase"]
+const ENGINE_ACTIONS := ["add_score", "waive_give", "peek_own", "stick"]
+const RUN_ACTIONS := ["gain_life", "grant_peek", "add_turns", "gain_gold", "reveal_random_opponent_card", "prevent_life_loss"]
+## Keys an action needs besides "on" / "do".
+const ACTION_REQUIRES := {
+	"add_score": ["value"], "gain_gold": ["value"], "add_turns": ["value"], "grant_peek": ["mode", "text"],
+}
+const PEEK_MODES := ["own", "other"]
+## Keys allowed in a trigger effect.
+const KEYS := ["on", "who", "if", "do", "value", "priority", "per", "text", "label", "fail", "consume", "mode"]
+## Placeholders usable in "text".
+const TEXT_PLACEHOLDERS := ["source", "value", "actor", "target"]
+
 
 ## Effects of event `on` that fire for `ctx`: [{effect, owner, source}] in resolution order
 ## (ascending priority, stack sources before the card's spell on ties).

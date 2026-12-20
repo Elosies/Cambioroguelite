@@ -261,7 +261,7 @@ func _build_view() -> Dictionary:
 ```
 
 `game.gd` already does `CharacterFigure.build(CosmeticData.sanitize(view.seats[s].get("look", {})))`, so nothing else changes.
-A nice idea is to put a `"look"` key on each boss in `RunData.BOSSES` and use it for the boss seat.
+A nice idea is to put a `"look"` key on each boss in `scripts/content/bosses.gd` and use it for the boss seat.
 
 ## 13.8 Adding your own character or hat
 
