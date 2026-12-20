@@ -169,7 +169,21 @@ func _setup_stage() -> void:
 	s.phase = 0
 	s.attempt = 0
 	s.boss = _make_boss(s.stage)
+	s.stage_mods = pick_stage_mods(s.seed_text, s.stage)
 	begin_phase()
+
+
+## Stage effects for `stage`, derived from the run seed alone (not from `_rng`, so rolling
+## them leaves every other random draw of the run untouched). One per stage, never the
+## same as the previous stage's.
+static func pick_stage_mods(seed_text: String, stage: int) -> Array:
+	var ids: Array = Content.ids("stage_mod")
+	if ids.is_empty():
+		return []
+	var i := absi(hash([seed_text, stage, "stage_mod"])) % ids.size()
+	if stage > 1 and i == absi(hash([seed_text, stage - 1, "stage_mod"])) % ids.size():
+		i = (i + 1) % ids.size()
+	return [ids[i]]
 
 
 func _make_boss(stage: int) -> Dictionary:
@@ -301,8 +315,8 @@ func stat(name: String, base: Variant = 0) -> Variant:
 	return _build_stack(false).stat(PLAYER, name, base)
 
 
-## Registers the effects of the owned charms and (when `with_boss`) the boss
-## cheats. Single place where later sources (stage effects, synergies) hook in.
+## Registers the effects of the stage effects, owned charms and (when `with_boss`) the
+## boss cheats. Single place where later sources (synergies) hook in.
 func _build_stack(with_boss: bool) -> EffectStack:
 	var stack := EffectStack.new()
 	for src: Array in _effect_sources(with_boss):
@@ -312,6 +326,8 @@ func _build_stack(with_boss: bool) -> EffectStack:
 
 func _effect_sources(with_boss: bool) -> Array:
 	var sources: Array = []
+	for id: String in s.get("stage_mods", []):
+		sources.append([PLAYER, id])
 	for id: String in s.get("slots", []):
 		sources.append([PLAYER, id])
 	if with_boss:

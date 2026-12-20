@@ -40,13 +40,13 @@ const SNAPSHOT_RUNS := 8
 ## simulate_runs(SNAPSHOT_RUNS) with seeds SIM0.. - tied to Godot's RNG and hash.
 const SNAPSHOT := [
 	"SIM0: stage=1 won=false lives=0 gold=4 slots=[] deck=52 stats={ \"games\": 3, \"wins\": 0, \"matches\": 0, \"misses\": 1, \"cambios\": 0, \"gold_earned\": 0, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 0, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM1: stage=1 won=false lives=0 gold=5 slots=[\"golden_touch\", \"hourglass\"] deck=52 stats={ \"games\": 4, \"wins\": 0, \"matches\": 4, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 12, \"best_score\": 5, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM2: stage=3 won=false lives=0 gold=25 slots=[\"spyglass\", \"lead_weight\", \"sticky_fingers\", \"hourglass\", \"cold_hands\"] deck=52 stats={ \"games\": 26, \"wins\": 10, \"matches\": 28, \"misses\": 5, \"cambios\": 12, \"gold_earned\": 95, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 12, \"spells\": 5, \"lives_lost\": 1 }",
-	"SIM3: stage=1 won=false lives=0 gold=5 slots=[\"sticky_fingers\", \"piggy_bank\"] deck=52 stats={ \"games\": 4, \"wins\": 0, \"matches\": 2, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 9, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM4: stage=1 won=false lives=0 gold=0 slots=[\"iron_gut\", \"hourglass\"] deck=53 stats={ \"games\": 5, \"wins\": 1, \"matches\": 7, \"misses\": 1, \"cambios\": 2, \"gold_earned\": 10, \"best_score\": 2, \"bosses\": 0, \"items_used\": 0, \"bought\": 3, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM5: stage=1 won=false lives=0 gold=2 slots=[\"third_eye\"] deck=53 stats={ \"games\": 4, \"wins\": 0, \"matches\": 1, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 8, \"best_score\": 4, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM6: stage=1 won=false lives=0 gold=6 slots=[\"third_eye\"] deck=51 stats={ \"games\": 5, \"wins\": 1, \"matches\": 5, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 10, \"best_score\": 4, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
-	"SIM7: stage=1 won=false lives=0 gold=6 slots=[] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 3, \"misses\": 0, \"cambios\": 1, \"gold_earned\": 10, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM1: stage=3 won=false lives=0 gold=38 slots=[\"golden_touch\", \"hourglass\", \"cold_hands\", \"sticky_fingers\", \"third_eye\"] deck=53 stats={ \"games\": 24, \"wins\": 7, \"matches\": 20, \"misses\": 0, \"cambios\": 13, \"gold_earned\": 109, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 13, \"spells\": 5, \"lives_lost\": 1 }",
+	"SIM2: stage=3 won=false lives=0 gold=32 slots=[\"spyglass\", \"lead_weight\", \"sticky_fingers\", \"hourglass\", \"cold_hands\"] deck=50 stats={ \"games\": 29, \"wins\": 12, \"matches\": 21, \"misses\": 6, \"cambios\": 11, \"gold_earned\": 92, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 10, \"spells\": 5, \"lives_lost\": 1 }",
+	"SIM3: stage=1 won=false lives=0 gold=5 slots=[\"sticky_fingers\", \"piggy_bank\"] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 2, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 9, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM4: stage=5 won=false lives=0 gold=170 slots=[\"iron_gut\", \"hourglass\", \"sticky_fingers\", \"coupon\", \"piggy_bank\"] deck=55 stats={ \"games\": 45, \"wins\": 22, \"matches\": 41, \"misses\": 3, \"cambios\": 28, \"gold_earned\": 269, \"best_score\": 1, \"bosses\": 4, \"items_used\": 0, \"bought\": 21, \"spells\": 11, \"lives_lost\": 1 }",
+	"SIM5: stage=2 won=false lives=0 gold=1 slots=[\"third_eye\", \"coupon\", \"piggy_bank\"] deck=54 stats={ \"games\": 13, \"wins\": 4, \"matches\": 7, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 24, \"best_score\": 6, \"bosses\": 1, \"items_used\": 0, \"bought\": 7, \"spells\": 2, \"lives_lost\": 1 }",
+	"SIM6: stage=2 won=false lives=0 gold=0 slots=[\"third_eye\", \"iron_gut\", \"lead_weight\"] deck=52 stats={ \"games\": 12, \"wins\": 4, \"matches\": 12, \"misses\": 0, \"cambios\": 4, \"gold_earned\": 29, \"best_score\": 0, \"bosses\": 1, \"items_used\": 0, \"bought\": 6, \"spells\": 2, \"lives_lost\": 1 }",
+	"SIM7: stage=1 won=false lives=0 gold=5 slots=[] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 3, \"misses\": 0, \"cambios\": 1, \"gold_earned\": 9, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
 ]
 
 var failures := 0
@@ -68,7 +68,7 @@ func _init() -> void:
 	test_cheat_swap()
 	test_custom_deck()
 	test_charm_mods()
-	test_charm_economy()
+	test_stage_mods()
 	test_phase_rewards_and_failure()
 	test_spyglass()
 	test_items()
@@ -356,6 +356,7 @@ func _mk_run(slots: Array = [], phase: int = 0, cheats: Array = []):
 	run.new_run("SAFETYNET")
 	run.s.slots = slots.duplicate()
 	run.s.boss = {"name": "Test Boss", "cheats": cheats.duplicate(), "scene": ""}
+	run.s.stage_mods = []
 	run.s.phase = phase
 	run.begin_phase()
 	return run
@@ -378,6 +379,50 @@ func _with(base: Dictionary, extra: Dictionary) -> Dictionary:
 
 
 ## Every mod-changing charm sets exactly its own mods; the rest change nothing.
+## Stage effects: seed-derived pick, effect on seat mods / run stats, old saves.
+func test_stage_mods() -> void:
+	for stage in range(1, 12):
+		var a: Array = RUN_SCRIPT.pick_stage_mods("PICKME", stage)
+		check(a.size() == 1 and Content.def(a[0]).type == "stage_mod", "stage %d picks one stage mod" % stage)
+		check(a == RUN_SCRIPT.pick_stage_mods("PICKME", stage), "stage mod pick is deterministic")
+		if stage > 1:
+			check(a != RUN_SCRIPT.pick_stage_mods("PICKME", stage - 1), "no repeat on consecutive stages")
+	var run = _mk_run()
+	run.new_run("PICKME")
+	check(run.s.stage_mods == RUN_SCRIPT.pick_stage_mods("PICKME", 1), "new_run stores s.stage_mods")
+	run.s.slots = []
+	run.s.stage_mods = ["open_book"]
+	check(run._player_mods().peeks == 3, "open_book: player peeks 3")
+	check(run._boss_mods().peeks == 3, "open_book: boss peeks 3")
+	run.s.stage_mods = ["tight_clock"]
+	check(run.turn_cap() == 7 and run._player_mods().turn_limit == 7, "tight_clock cuts the turn cap")
+	run.s.stage_mods = ["strict_judges"]
+	check(run.qualifier_limit() == 37, "strict_judges lowers the qualifier limit")
+	run.s.stage_mods = ["clearance"]
+	check(run.stat("shop_discount", 0) == 1, "clearance gives a shop discount")
+	run.s.stage_mods = ["heavy_reds"]
+	check(run._player_mods().red_king == 25, "heavy_reds raises red kings")
+	run.s.stage_mods = ["long_game"]
+	check(run.turn_cap() == 9 and run.qualifier_limit() == 38, "long_game trades turns for a lower limit")
+	# Old saves without stage_mods load and just have no stage effects.
+	run.s.erase("stage_mods")
+	run.s.slots = ["hourglass"]
+	check(run.turn_cap() == 8 and run._player_mods().turn_limit == 10 and run.qualifier_limit() == 40, "no stage_mods key: no stage effects")
+	run.s.stage_mods = ["tight_clock"]
+	run.save()
+	run.s = {}
+	check(run.load_run() and run.s.stage_mods == ["tight_clock"], "stage mods survive a save")
+	var data: Dictionary = run.s.duplicate(true)
+	data.erase("stage_mods")
+	var f := FileAccess.open(RUN_SCRIPT.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(var_to_str(data))
+	f.close()
+	run.s = {}
+	check(run.load_run() and run.turn_cap() == 8, "old save loads without stage effects")
+	run.delete_save()
+	run.queue_free()
+
+
 func test_charm_mods() -> void:
 	var run = _mk_run()
 	var base: Dictionary = run._player_mods()

@@ -2,7 +2,7 @@ extends RefCounted
 class_name Content
 ## Central registry for all run content (charms, items, spells, cheats, bosses).
 ## Every definition gets `id`, `type` and `tags` filled in. `type` is one of
-## "charm", "item", "instant", "spell", "cheat", "boss". Ids are globally unique and
+## "charm", "item", "instant", "spell", "cheat", "stage_mod", "boss". Ids are globally unique and
 ## are what savegames store. Iteration order is declaration order (it drives RNG rolls).
 ## Note: GDScript can't have a static `get()` (clashes with Object.get), hence `def()`.
 
@@ -55,6 +55,7 @@ static func _ensure() -> void:
 	_register(ContentItems.DATA, "")
 	_register(ContentSpells.DATA, "spell")
 	_register(ContentCheats.DATA, "cheat")
+	_register(ContentStageMods.DATA, "stage_mod")
 	for b in ContentBosses.LIST:
 		var d: Dictionary = b.duplicate()
 		d.type = "boss"
