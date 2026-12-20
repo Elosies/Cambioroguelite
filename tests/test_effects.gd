@@ -1,0 +1,134 @@
+extends SceneTree
+## Unit tests for EffectStack. Run:
+##   godot --headless --path . --script res://tests/test_effects.gd
+
+const ES := preload("res://scripts/effects/effect_stack.gd")
+
+const PLAYER := 0
+const BOSS := 1
+
+var failures := 0
+
+
+func _init() -> void:
+	test_ops_and_order()
+	test_priority()
+	test_targets()
+	test_clamp_and_flags()
+	test_legacy_cases()
+	print("RESULT: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
+	quit(1 if failures > 0 else 0)
+
+
+func check(cond: bool, what: String) -> void:
+	if not cond:
+		failures += 1
+		push_error("FAIL: " + what)
+		print("FAIL: " + what)
+
+
+func _fx(stat: String, op: String, value: Variant, extra: Dictionary = {}) -> Dictionary:
+	var e := {"stat": stat, "op": op, "value": value}
+	e.merge(extra)
+	return e
+
+
+func test_ops_and_order() -> void:
+	var s := ES.new()
+	check(s.stat(PLAYER, "turn_limit", 6) == 6, "no effects: base unchanged")
+	s.add_source(PLAYER, [_fx("turn_limit", "add", 2)], "hourglass")
+	check(s.stat(PLAYER, "turn_limit", 6) == 8, "add")
+	check(s.stat(PLAYER, "peeks", 2) == 2, "other stats untouched")
+	s.add_source(PLAYER, [_fx("turn_limit", "mul", 2)], "doubler")
+	check(s.stat(PLAYER, "turn_limit", 6) == 16, "add before mul: (6+2)*2")
+	s.add_source(PLAYER, [_fx("turn_limit", "set", 5)], "fixer")
+	check(s.stat(PLAYER, "turn_limit", 6) == 5, "set after add/mul")
+	# Registration order must not matter between ops.
+	var r := ES.new()
+	r.add_source(PLAYER, [_fx("peeks", "set", 99)], "oracle")
+	r.add_source(PLAYER, [_fx("peeks", "add", 1)], "third_eye")
+	check(r.stat(PLAYER, "peeks", 2) == 99, "set beats add regardless of registration order")
+	# Same op and priority: later registration wins for set.
+	var t := ES.new()
+	t.add_source(PLAYER, [_fx("x", "set", 1)], "a")
+	t.add_source(PLAYER, [_fx("x", "set", 2)], "b")
+	check(t.stat(PLAYER, "x", 0) == 2, "equal priority: later registration applied last")
+	var f := ES.new()
+	f.add_source(PLAYER, [_fx("x", "mul", 1.5)])
+	check(is_equal_approx(f.stat(PLAYER, "x", 2), 3.0), "mul with float")
+	var bad := ES.new()
+	bad.add_source(PLAYER, [{"stat": "x", "op": "bogus", "value": 1}], "broken")
+	check(bad.stat(PLAYER, "x", 4) == 4, "invalid effect is ignored")
+
+
+func test_priority() -> void:
+	var s := ES.new()
+	s.add_source(PLAYER, [_fx("x", "set", 30)], "late_reg_low")
+	s.add_source(PLAYER, [_fx("x", "set", 10, {"priority": 100})], "explicit_early")
+	check(s.stat(PLAYER, "x", 0) == 30, "explicit low priority is applied before default set")
+	s.add_source(PLAYER, [_fx("x", "add", 5, {"priority": 400})], "very_late")
+	check(s.stat(PLAYER, "x", 0) == 35, "explicit high priority add runs after set")
+
+
+func test_targets() -> void:
+	var s := ES.new()
+	s.add_source(BOSS, [
+		_fx("a", "add", 1),
+		_fx("b", "add", 1, {"target": "opponents"}),
+		_fx("c", "add", 1, {"target": "all"}),
+	], "boss")
+	check(s.stat(BOSS, "a", 0) == 1 and s.stat(PLAYER, "a", 0) == 0, "self targets only the owner")
+	check(s.stat(BOSS, "b", 0) == 0 and s.stat(PLAYER, "b", 0) == 1 and s.stat(2, "b", 0) == 1, "opponents excludes the owner")
+	check(s.stat(BOSS, "c", 0) == 1 and s.stat(PLAYER, "c", 0) == 1 and s.stat(2, "c", 0) == 1, "all targets everyone")
+
+
+func test_clamp_and_flags() -> void:
+	var s := ES.new()
+	s.add_source(PLAYER, [_fx("peeks", "add", -5, {"min": 0})])
+	check(s.stat(PLAYER, "peeks", 2) == 0, "min clamps")
+	s.add_source(PLAYER, [_fx("gold", "add", 50, {"max": 10})])
+	check(s.stat(PLAYER, "gold", 0) == 10, "max clamps")
+	check(not s.flag(PLAYER, "no_penalty"), "unset flag is false")
+	s.add_source(PLAYER, [_fx("no_penalty", "set", true)], "iron_gut")
+	check(s.flag(PLAYER, "no_penalty"), "flag set")
+	check(not s.flag(BOSS, "no_penalty"), "flag is per seat")
+	check(s.stat(PLAYER, "no_penalty", false) == true, "flag via stat()")
+	s.clear()
+	check(not s.flag(PLAYER, "no_penalty"), "clear drops all sources")
+
+
+## Maps the old _player_mods/_boss_mods rules of run.gd onto the pipeline.
+func test_legacy_cases() -> void:
+	var s := ES.new()
+	s.add_source(PLAYER, [_fx("turn_limit", "add", 2)], "hourglass")
+	s.add_source(PLAYER, [_fx("peeks", "add", 1)], "third_eye")
+	check(s.stat(PLAYER, "turn_limit", 6) == 8 and s.stat(PLAYER, "peeks", 2) == 3, "hourglass +2, third eye +1")
+
+	var o := ES.new()
+	o.add_source(PLAYER, [_fx("peeks", "set", 99)], "oracle")
+	o.add_source(PLAYER, [_fx("peeks", "add", 1)], "third_eye")
+	o.add_source(BOSS, [_fx("peeks", "add", -1, {"target": "opponents", "min": 0, "priority": 400})], "blindfold")
+	check(o.stat(PLAYER, "peeks", 2) == 98, "blindfold after oracle: 99 - 1")
+	check(o.stat(BOSS, "peeks", 2) == 2, "blindfold doesn't hit the boss")
+
+	var b := ES.new()
+	b.add_source(PLAYER, [_fx("peeks", "add", 1)], "third_eye")
+	b.add_source(BOSS, [_fx("peeks", "add", -1, {"target": "opponents", "min": 0, "priority": 400})], "blindfold")
+	check(b.stat(PLAYER, "peeks", 2) == 2, "blindfold + third eye: 3 - 1")
+	var z := ES.new()
+	z.add_source(BOSS, [_fx("peeks", "add", -1, {"target": "opponents", "min": 0, "priority": 400})], "blindfold")
+	check(z.stat(PLAYER, "peeks", 0) == 0, "blindfold never goes below 0")
+
+	var x := ES.new()
+	x.add_source(BOSS, [_fx("red_king", "set", 30, {"target": "opponents"})], "heavy_crown")
+	check(x.stat(PLAYER, "red_king", -2) == 30, "heavy crown: red kings 30")
+	x.add_source(PLAYER, [_fx("red_king", "set", 10, {"priority": 310})], "cold_hands")
+	check(x.stat(PLAYER, "red_king", -2) == 10, "cold hands overrides heavy crown")
+
+	var h := ES.new()
+	h.add_source(BOSS, [_fx("hand_size", "set", 3), _fx("peeks", "set", 1), _fx("turn_limit", "add", -2)], "short_hand")
+	h.add_source(BOSS, [_fx("turn_limit", "add", 2)], "overtime")
+	h.add_source(BOSS, [_fx("peeks", "set", 3)], "xray")
+	check(h.stat(BOSS, "turn_limit", 8) == 8, "overtime + short hand net 8 turns")
+	check(h.stat(BOSS, "hand_size", 4) == 3, "short hand: hand size 3")
+	check(h.stat(BOSS, "peeks", 2) == 3, "x-ray after short hand: 3 peeks")
