@@ -17,11 +17,10 @@ const CHARM_MODS := {
 	"oracle": {"peeks": 99},
 	"iron_gut": {"no_penalty": true},
 	"lead_weight": {"score_offset": -2},
-	"midas": {"midas": true},
 	"double_agent": {"free_give": true},
 	"cold_hands": {"red_king": 10},
 }
-const NON_MOD_SLOTS := ["sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
+const NON_MOD_SLOTS := ["midas", "sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
 ## Boss cheats that change the boss seat's mods (stage 1: turn cap 8).
 const BOSS_MODS := {
 	"overtime": {"turn_limit": 10},
@@ -29,16 +28,14 @@ const BOSS_MODS := {
 	"xray": {"peeks": 3},
 	"slippery": {"no_penalty": true},
 	"crooked": {"score_offset": -1},
-	"heart_seal": {"hearts_four": true},
 }
 ## Boss cheats that change the player's mods during the boss phase.
 const PLAYER_VS_BOSS_MODS := {
 	"blindfold": {"peeks": 1},
 	"heavy_crown": {"red_king": 30},
-	"heartbreak": {"double_off_suit": true},
 }
-## Cheats handled in CambioAI or not at all in the mods.
-const NO_MOD_CHEATS := ["marked_deck", "pickpocket", "quick_hands"]
+## Cheats handled in CambioAI, as scoring hooks or not at all in the mods.
+const NO_MOD_CHEATS := ["marked_deck", "pickpocket", "quick_hands", "heart_seal", "heartbreak"]
 
 const SNAPSHOT_RUNS := 8
 ## simulate_runs(SNAPSHOT_RUNS) with seeds SIM0.. - tied to Godot's RNG and hash.
@@ -268,7 +265,7 @@ func test_anchor() -> void:
 
 
 func test_mods() -> void:
-	var g := G.new(["P", "AI"], 41, [{"no_penalty": true, "red_king": 10, "score_offset": -2, "free_give": true}, {"midas": true}])
+	var g := G.new(["P", "AI"], 41, [{"no_penalty": true, "red_king": 10, "score_offset": -2, "free_give": true}, {}], _stack([], ["midas"]))
 	g.start()
 	_play(g)
 	var mine: Array = g._cards_of(0)
@@ -292,7 +289,7 @@ func test_mods() -> void:
 
 
 func test_heartbound() -> void:
-	var g := G.new(["P", "Heiress"], 43, [{"double_off_suit": true}, {"hearts_four": true, "score_offset": -1}])
+	var g := G.new(["P", "Heiress"], 43, [{}, {"score_offset": -1}], _stack([], ["heart_seal", "heartbreak"]))
 	g.start()
 	_play(g)
 	var mine: Array = g._cards_of(0)
@@ -751,9 +748,23 @@ func test_spell_purchase() -> void:
 	run.queue_free()
 
 
+## An EffectStack with the effects of `player_ids` (seat 0) and `boss_ids` (seat 1).
+func _stack(player_ids: Array, boss_ids: Array) -> EffectStack:
+	var st := EffectStack.new()
+	for id: String in player_ids:
+		st.add_source(0, Content.def(id).get("effects", []), id)
+	for id: String in boss_ids:
+		st.add_source(1, Content.def(id).get("effects", []), id)
+	return st
+
+
 ## card_value for every mod and spell combination, as it feeds hand_score.
 func test_card_value_matrix() -> void:
-	var g := G.new(["A", "B"], 91, [{"red_king": 10, "double_off_suit": true}, {"midas": true, "double_off_suit": true}])
+	# Seat 0: red kings 10; seat 1: midas; a third party's heartbreak doubles off-suit cards in both hands.
+	var st := EffectStack.new()
+	st.add_source(1, Content.def("midas").effects, "midas")
+	st.add_source(2, Content.def("heartbreak").effects, "heartbreak")
+	var g := G.new(["A", "B"], 91, [{"red_king": 10}, {}], st)
 	g.spell_owner = 0
 	g.start()
 	var ids: Array = g._cards_of(0)
@@ -777,9 +788,9 @@ func test_card_value_matrix() -> void:
 		check(got == c[4], "card_value seat %d rank %d suit %d spell '%s' = %d (got %d)" % [c[0], c[1], c[2], c[3], c[4], got])
 
 
-## The AI's remembered-card value mirrors the rules, apart from off-suit doubling.
+## The AI's remembered-card value uses the same scoring hooks as the rules.
 func test_ai_valuation() -> void:
-	var g := G.new(["P", "AI"], 81, [{}, {"red_king": 10, "double_off_suit": true}])
+	var g := G.new(["P", "AI"], 81, [{}, {"red_king": 10}], _stack([], ["heartbreak"]))
 	g.spell_owner = 0
 	g.start()
 	_play(g)
@@ -801,7 +812,7 @@ func test_ai_valuation() -> void:
 	_set_card(g, id, 2, 0, "thorn")
 	ai.memory[id] = [2, 0]
 	check(is_equal_approx(ai._value(g, id), 2.0), "thorn is harmless to its owner")
-	var g2 := G.new(["P", "AI"], 82, [{}, {"midas": true}])
+	var g2 := G.new(["P", "AI"], 82, [{}, {}], _stack([], ["midas"]))
 	g2.start()
 	var id2: int = g2._cards_of(1)[0]
 	_set_card(g2, id2, 13, 1)
