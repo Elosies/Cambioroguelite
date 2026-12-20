@@ -86,6 +86,18 @@ func hooks(on: String, seat: int) -> Array:
 	return hits.map(func(en: Dictionary) -> Dictionary: return en.effect)
 
 
+## Trigger effects for event `on` of all owners, in resolution order. Unlike hooks()
+## they are not filtered by seat: Triggers applies the effect's "who" instead.
+func triggers(on: String) -> Array:
+	var hits: Array = []
+	for en: Dictionary in _entries:
+		if en.effect.get("on") == on and not en.effect.has("stat"):
+			hits.append(en)
+	hits.sort_custom(_before)
+	return hits.map(func(en: Dictionary) -> Dictionary:
+		return {"effect": en.effect, "owner": en.owner, "source": en.source, "priority": en.priority, "order": en.order})
+
+
 static func _before(a: Dictionary, b: Dictionary) -> bool:
 	if a.priority != b.priority:
 		return a.priority < b.priority

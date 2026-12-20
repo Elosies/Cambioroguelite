@@ -16,8 +16,42 @@ func _init() -> void:
 	test_targets()
 	test_clamp_and_flags()
 	test_legacy_cases()
+	test_triggers()
 	print("RESULT: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(1 if failures > 0 else 0)
+
+
+func test_triggers() -> void:
+	var st := ES.new()
+	st.add_source(0, [
+		{"on": "match_success", "who": "owner", "do": "a", "priority": 5},
+		{"on": "match_success", "who": "owner", "if": "card_foreign", "do": "b"},
+		{"on": "match_success", "who": "enemy", "do": "c"},
+		{"on": "game_start", "who": "owner", "if": "has_opponents", "do": "d"},
+	], "charm_a")
+	st.add_source(1, [{"on": "match_success", "who": "any", "do": "e"}], "charm_b")
+	var names := func(ctx: Dictionary, on := "match_success", spell := "") -> Array:
+		return Triggers.matching(on, ctx, st, spell).map(func(en: Dictionary) -> String: return en.effect["do"])
+	check(names.call({"seat": 0, "holder": 0}) == ["e", "a"], "who owner / any, ordered by priority")
+	check(names.call({"seat": 0, "holder": 1}) == ["b", "e", "a"], "card_foreign condition")
+	check(names.call({"seat": 1, "holder": 1}) == ["c", "e"], "enemy fires for the other seat only")
+	check(names.call({"seat": 0, "opponents": 0}, "game_start") == [], "has_opponents blocks solo games")
+	check(names.call({"seat": 0, "opponents": 2}, "game_start") == ["d"], "has_opponents passes")
+	# A spell's effects belong to the card's owner and run after the stack on ties.
+	check(names.call({"seat": 0, "holder": 0, "card_owner": 0}, "card_given", "anchor") == ["stick"], "spell fires for its owner")
+	check(names.call({"seat": 1, "holder": 1, "card_owner": 0}, "card_given", "anchor") == [], "spell ignores other seats")
+	check(names.call({"seat": 0, "holder": 0, "card_owner": -1}, "card_given", "anchor") == [], "ownerless card has no effect")
+	# Chains: an action fires a child event; depth is capped.
+	var chain := ES.new()
+	chain.add_source(0, [{"on": "match_success", "who": "owner", "do": "loop"}], "looper")
+	var count := [0]
+	Triggers.fire("match_success", {"seat": 0}, chain, func(entry: Dictionary, ctx: Dictionary) -> void: _chain(chain, count, entry, ctx))
+	check(count[0] == Triggers.MAX_DEPTH + 1, "chain is cut off by the depth limit (%d calls)" % count[0])
+
+
+func _chain(st: ES, count: Array, _entry: Dictionary, ctx: Dictionary) -> void:
+	count[0] += 1
+	Triggers.fire("match_success", Triggers.child(ctx), st, func(e: Dictionary, c: Dictionary) -> void: _chain(st, count, e, c))
 
 
 func check(cond: bool, what: String) -> void:

@@ -191,7 +191,6 @@ func _decide_held(game: CambioGame, must_swap: bool) -> Array:
 	var held := game.held
 	var v := float(game.card_value(held, seat))
 	var rank: int = game.cards[held].rank
-	var spell: String = game._spell(held)
 	var options: Array = game._swappable(seat)
 	var worst := _worst_own(game, options)
 	if must_swap:
@@ -200,7 +199,7 @@ func _decide_held(game: CambioGame, must_swap: bool) -> Array:
 	var worst_v := _value(game, worst) if worst != -1 else -100.0
 	if worst != -1 and worst_v - v > personality.swap_margin:
 		# Smart players keep a 7/8 ability only if the swap gain is small.
-		if (rank == 7 or rank == 8 or spell == "echo") and worst_v - v < 2.0 and skill > 0.5:
+		if (rank == 7 or rank == 8 or game.discard_grants_peek(seat, held)) and worst_v - v < 2.0 and skill > 0.5:
 			return ["discard", -1]
 		return ["swap", worst]
 	return ["discard", -1]
@@ -218,7 +217,8 @@ func _value(game: CambioGame, id: int) -> float:
 	if not memory.has(id):
 		return UNKNOWN_VALUE
 	var m: Array = memory[id]
-	var v := float(game.score_card(m[0], m[1], game._spell(id) if game.cards.has(id) else "", seat))
+	var known := game.cards.has(id)
+	var v := float(game.score_card(m[0], m[1], game._spell(id) if known else "", seat, game.cards[id].get("owner", -1) if known else -1))
 	return v
 
 
