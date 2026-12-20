@@ -37,6 +37,7 @@ func test_triggers() -> void:
 	check(names.call({"seat": 1, "holder": 1}) == ["c", "e"], "enemy fires for the other seat only")
 	check(names.call({"seat": 0, "opponents": 0}, "game_start") == [], "has_opponents blocks solo games")
 	check(names.call({"seat": 0, "opponents": 2}, "game_start") == ["d"], "has_opponents passes")
+	check(Triggers.holds("has_turn_limit", {"turn_limit": 0}) == false and Triggers.holds("has_turn_limit", {"turn_limit": 5}) and Triggers.holds("", {}), "holds: has_turn_limit and empty condition")
 	# A spell's effects belong to the card's owner and run after the stack on ties.
 	check(names.call({"seat": 0, "holder": 0, "card_owner": 0}, "card_given", "anchor") == ["stick"], "spell fires for its owner")
 	check(names.call({"seat": 1, "holder": 1, "card_owner": 0}, "card_given", "anchor") == [], "spell ignores other seats")

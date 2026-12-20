@@ -361,21 +361,14 @@ func use_item(index: int) -> String:
 	if index < 0 or index >= s.slots.size():
 		return "No such item."
 	var id: String = s.slots[index]
-	match id:
-		"peek_potion":
-			game.grant_peek(PLAYER, "own")
-			game.events.append({"to": -1, "type": "log", "text": "You drink a Peek Potion. Click one of your cards to peek."})
-		"opera_glass":
-			if game.seat_count() < 2:
-				return "There's nobody to spy on."
-			game.grant_peek(PLAYER, "other")
-			game.events.append({"to": -1, "type": "log", "text": "Opera Glass ready. Click an opponent's card to peek."})
-		"sand_timer":
-			if game.turn_limit(PLAYER) <= 0:
-				return "No turn limit to extend."
-			game.add_turns(PLAYER, 3)
-		_:
-			return "That isn't usable."
+	var ctx := {"seat": PLAYER, "opponents": game.seat_count() - 1, "turn_limit": game.turn_limit(PLAYER)}
+	var effects: Array = _item_effects(id, "use")
+	if effects.is_empty():
+		return "That isn't usable."
+	for e: Dictionary in effects:
+		if not Triggers.holds(e.get("if", ""), ctx):
+			return e.get("fail", "That isn't usable.")
+	_fire_item(id, "use", ctx)
 	s.slots.remove_at(index)
 	_used_items.append(id)
 	s.stats.items_used += 1
@@ -888,8 +881,7 @@ func buy(index: int, target: int = -1) -> String:
 		"item":
 			var d: Dictionary = Content.def(o.id)
 			if d.kind == "instant":
-				if o.id == "heart":
-					s.lives += 1
+				_fire_item(o.id, "purchase", {"seat": PLAYER})
 			else:
 				if s.slots.size() >= RunData.MAX_SLOTS:
 					return "All %d slots are full. Sell something first." % RunData.MAX_SLOTS
@@ -1012,12 +1004,31 @@ func _fire(on: String, ctx: Dictionary) -> void:
 	Triggers.fire(on, ctx, _build_stack(phase_name() == "boss"), _run_action)
 
 
+## The effects of item/instant `id` that react to event `on` ("use", "purchase").
+func _item_effects(id: String, on: String) -> Array:
+	return Content.def(id).get("effects", []).filter(func(e: Dictionary) -> bool: return e.get("on") == on)
+
+
+## Fires `on` for the effects of one item only (not the rest of the stack).
+func _fire_item(id: String, on: String, ctx: Dictionary) -> void:
+	var stack := EffectStack.new()
+	stack.add_source(PLAYER, Content.def(id).get("effects", []), id)
+	Triggers.fire(on, ctx, stack, _run_action)
+
+
 ## Executes one trigger action that affects the run (gold, lives, the board at game start).
 func _run_action(entry: Dictionary, ctx: Dictionary) -> void:
 	var e: Dictionary = entry.effect
 	var source: String = entry.get("source", "")
 	var name: String = Content.def(source).get("name", source) if Content.has_id(source) else source
 	match e.get("do", ""):
+		"gain_life":
+			s.lives += int(e.get("value", 1))
+		"grant_peek":
+			game.grant_peek(PLAYER, e.mode)
+			game.events.append({"to": -1, "type": "log", "text": e.text})
+		"add_turns":
+			game.add_turns(PLAYER, int(e.get("value", 0)))
 		"gain_gold":
 			var value := int(e.get("value", 0))
 			_earn(value)

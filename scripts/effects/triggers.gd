@@ -5,10 +5,12 @@ extends RefCounted
 ## A trigger effect is a Dictionary:
 ##   {"on": "match_success", "who": "owner", "if": "card_foreign", "do": "gain_gold", "value": 1}
 ## "on"      event name; fired by CambioGame (match_success, card_discarded, card_given)
-##           or by the Run (game_start, game_end, life_lost, gold_gained).
+##           or by the Run (game_start, game_end, life_lost, gold_gained, use, purchase).
+##           "use" (consumable items) and "purchase" (instants) only fire for the item itself;
+##           for "use" an "if" that fails aborts the use with the effect's "fail" message.
 ## "who"     "owner" (default): the acting seat is the source's owner; "enemy": it is not; "any".
 ##           The owner of a charm/cheat is its stack owner, of a spell the card's owner.
-## "if"      optional condition: card_foreign, has_opponents.
+## "if"      optional condition: card_foreign, has_opponents, has_turn_limit.
 ## "do"      action name, interpreted by whoever fires the event; other keys ("value", "text",
 ##           "label", ...) are the action's parameters. "priority" orders the effects (default 0).
 ##
@@ -66,12 +68,19 @@ static func _fires(entry: Dictionary, ctx: Dictionary) -> bool:
 		_:
 			push_error("Triggers: unknown who '%s'" % e.who)
 			return false
-	match e.get("if", ""):
+	return holds(e.get("if", ""), ctx)
+
+
+## Whether condition `cond` ("" = always) holds for `ctx`.
+static func holds(cond: String, ctx: Dictionary) -> bool:
+	match cond:
 		"":
 			return true
 		"card_foreign":
-			return ctx.get("holder", seat) != seat
+			return ctx.get("holder", ctx.get("seat", -1)) != ctx.get("seat", -1)
 		"has_opponents":
 			return int(ctx.get("opponents", 0)) > 0
-	push_error("Triggers: unknown condition '%s'" % e.get("if"))
+		"has_turn_limit":
+			return int(ctx.get("turn_limit", 0)) > 0
+	push_error("Triggers: unknown condition '%s'" % cond)
 	return false
