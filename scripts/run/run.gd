@@ -35,13 +35,46 @@ var _version := 0
 var _seen := {}
 var _game_done := false
 var _used_items: Array = []
+var tutorial := false      # the scripted tutorial game is running (never saved)
+var _tut: TutorialScript
 
+const TutorialScript := preload("res://scripts/run/tutorial.gd")
 
 # =========================================================================
 # Run lifecycle
 # =========================================================================
 
+## Scripted one-round lesson against a teacher AI. Doesn't touch the saved
+## run, the profile or `s`.
+func start_tutorial() -> void:
+	_end_local_game()
+	active = false
+	tutorial = true
+	_tut = TutorialScript.new()
+	game = CambioGame.new([PLAYER_NAME, TutorialScript.TEACHER], 1)
+	ais.clear()
+	ais[TutorialScript.AI] = CambioAI.new(TutorialScript.AI, "cautious", 1.0, [], 1)
+	game.start(RunData.tutorial_deck(), true, PLAYER)
+	in_game = true
+	_game_done = false
+	_used_items.clear()
+	_events.clear()
+	_timers.clear()
+	_slams.clear()
+	_seen.clear()
+	_flush()
+	_goto(GAME_SCENE)
+
+
+func _leave_tutorial() -> void:
+	_end_local_game()
+	tutorial = false
+	_tut = null
+	_goto(MENU_SCENE)
+
+
 func new_run(seed_text: String = "") -> void:
+	tutorial = false
 	seed_text = seed_text.strip_edges().to_upper()
 	if seed_text == "":
 		var r := RandomNumberGenerator.new()
@@ -50,7 +83,13 @@ func new_run(seed_text: String = "") -> void:
 		for i in 6:
 			seed_text += CHARS[r.randi_range(0, CHARS.length() - 1)]
 	_rng.seed = hash(seed_text)
-	var order: Array = range(Content.bosses().size())
+	var order: Array = []
+	for tier in range(1, 4):
+		var candidates: Array = []
+		for i in range(Content.bosses().size()):
+			if Content.bosses()[i].tier == tier:
+				candidates.append(i)
+		order.append(candidates[_rng.randi_range(0, candidates.size() - 1)])
 	_shuffle(order)
 	s = {
 		"seed_text": seed_text,
@@ -93,6 +132,7 @@ func load_run() -> bool:
 	if not data is Dictionary or not data.has("stage"):
 		return false
 	s = data
+	tutorial = false
 	_rng.seed = hash(s.seed_text)
 	_rng.state = s.get("rng_state", _rng.state)
 	active = true
@@ -110,7 +150,7 @@ func continue_run() -> void:
 
 
 func save() -> void:
-	if not active or s.screen == "gameover" or s.get("dead", false):
+	if tutorial or not active or s.screen == "gameover" or s.get("dead", false):
 		return
 	s.rng_state = _rng.state
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -125,6 +165,9 @@ func delete_save() -> void:
 
 ## Leave to the menu; the run is saved and a game in progress restarts on continue.
 func quit_to_menu() -> void:
+	if tutorial:
+		_leave_tutorial()
+		return
 	if in_game:
 		s.slots.append_array(_used_items)
 		_used_items.clear()
@@ -234,7 +277,7 @@ func phase_description() -> String:
 		"qualifier":
 			return "Play 3 solo games. Your combined score must stay at or below %d.\nCalling Cambio ends a solo game instantly. %d turns per game." % [qualifier_limit(), turn_cap()]
 		"tourney":
-			return "Two elimination rounds against 3 opponents.\nThe highest score at the table is eliminated each round. Survive both. Ties go your way."
+			return "Three elimination rounds against 3 opponents.\nThe highest score at the table is eliminated each round. Survive both. Ties go your way."
 		"boss":
 			return "Best of 5 against %s. Ties are replayed.\nThe boss cheats - see its tricks below." % s.boss.name
 	return ""
@@ -249,7 +292,7 @@ func progress_text() -> String:
 				total += x
 			return "Game %d/%d   total %d / %d" % [mini(p.game + 1, 3), RunData.QUALIFIER_GAMES, total, qualifier_limit()]
 		"tourney":
-			return "Round %d/%d   %d players left" % [mini(p.round + 1, 2), RunData.TOURNEY_ROUNDS, 4 - p.out.size()]
+			return "Round %d/%d   %d players left" % [mini(p.round + 1, 3), RunData.TOURNEY_ROUNDS, 4 - p.out.size()]
 		"boss":
 			return "Best of 5   You %d - %d %s" % [p.wins, p.losses, s.boss.name]
 	return ""
@@ -287,7 +330,7 @@ func start_game() -> void:
 		ais[seat] = CambioAI.new(seat, personalities[seat], sk, cheats, seed_val + seat * 7919)
 	if autopilot:
 		autopilot = CambioAI.new(PLAYER, "shark", autopilot.skill, [], seed_val + 13)
-	game.start(s.deck, PLAYER)
+	game.start(s.deck, false, PLAYER)
 	_fire("game_start", {"seat": PLAYER, "opponents": names.size() - 1})
 	in_game = true
 	_game_done = false
@@ -358,9 +401,16 @@ func _seat_mods(seat: int, base: Dictionary, with_boss: bool) -> Dictionary:
 func send_action(action: String, card_id: int = -1) -> void:
 	if not in_game or game == null:
 		return
+	if tutorial:
+		var why := _tut.reject(game, action, card_id)
+		if why != "":
+			error_message.emit(why)
+			return
 	var err := game.apply(PLAYER, action, card_id)
 	if err != "":
 		error_message.emit(err)
+	elif tutorial:
+		_tut.advance_player()
 	_version += 1
 	_flush()
 
@@ -373,6 +423,8 @@ func take_events() -> Array:
 
 ## Uses the consumable in slot `index` during a game. Returns "" or an error.
 func use_item(index: int) -> String:
+	if tutorial:
+		return "No items in the tutorial."
 	if not in_game or game == null or game.phase == CambioGame.Phase.ENDED:
 		return "You can only use items during a game."
 	if index < 0 or index >= s.slots.size():
@@ -398,6 +450,9 @@ func use_item(index: int) -> String:
 func continue_after_game() -> void:
 	if game == null or game.phase != CambioGame.Phase.ENDED:
 		return
+	if tutorial:
+		_leave_tutorial()
+		return
 	if s.screen == "game":
 		start_game()
 	else:
@@ -415,7 +470,11 @@ func _end_local_game() -> void:
 func _process(delta: float) -> void:
 	if not in_game or game == null or headless or game.phase == CambioGame.Phase.ENDED:
 		return
-	game.tick(delta)
+	# The tutorial has no give timeout and the Teacher only moves on its scripted turns.
+	if tutorial and not _tut.is_ai_step():
+		return
+	if not tutorial:
+		game.tick(delta)
 	for seat in ais:
 		_drive(seat, ais[seat], delta)
 		if game.phase == CambioGame.Phase.ENDED:
@@ -428,7 +487,7 @@ func _process(delta: float) -> void:
 
 func _drive(seat: int, ai: CambioAI, delta: float) -> void:
 	# Slams run on their own reaction timer, independent of turns.
-	if game.match_open and not game.discard.is_empty():
+	if not tutorial and game.match_open and not game.discard.is_empty():
 		var top: int = game.discard.back()
 		var sl: Dictionary = _slams.get(seat, {})
 		if sl.get("top", -1) != top:
@@ -531,7 +590,8 @@ func _flush() -> void:
 	if game == null:
 		return
 	for e in game.take_events():
-		_track(e)
+		if not tutorial:
+			_track(e)
 		if e.type == "reveal":
 			for seat in ais:
 				if e.to == -1 or e.to == seat:
@@ -540,9 +600,12 @@ func _flush() -> void:
 				autopilot.remember(e.card, e.rank, e.suit)
 		if e.to == -1 or e.to == PLAYER:
 			_events.append(e)
+	if tutorial:
+		_tut.update(game)
 	if game.phase == CambioGame.Phase.ENDED and not _game_done:
 		_game_done = true
-		_on_game_end()
+		if not tutorial:
+			_on_game_end()
 	view = _build_view()
 	game_updated.emit()
 
@@ -564,11 +627,34 @@ func _track(e: Dictionary) -> void:
 
 func _build_view() -> Dictionary:
 	var v := game.view_for(PLAYER)
+	if tutorial:
+		return _tutorial_view(v)
 	var totals := _seat_totals()
 	for i in v.seats.size():
 		v.seats[i]["total"] = totals[i] if i < totals.size() else 0
 	v["owner_seat"] = -1
 	v["run"] = run_info()
+	return v
+
+
+func _tutorial_view(v: Dictionary) -> Dictionary:
+	for seat in v.seats:
+		seat["total"] = 0
+	v["owner_seat"] = -1
+	var run := {"total_label": "", "boss_seat": -1}
+	if game.phase == CambioGame.Phase.ENDED:
+		var won: bool = game.winners().has(PLAYER)
+		run["summary"] = {
+			"title": "TUTORIAL COMPLETE" if won else "TUTORIAL OVER",
+			"passed": won,
+			"lines": [
+				"You finish on %d points, the Teacher on %d - it's still holding your red King." % [game.scores[PLAYER], game.scores[TutorialScript.AI]],
+				"Lowest score wins. Peek, match, steal and call Cambio at the right time.",
+				"Ready? Start a real run from SINGLEPLAYER.",
+			],
+		}
+	v["run"] = run
+	v["tutorial"] = _tut.view(game)
 	return v
 
 

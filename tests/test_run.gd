@@ -178,7 +178,7 @@ func _set_card(g: G, id: int, rank: int, suit: int, spell: String = "") -> void:
 
 func test_spells() -> void:
 	var g := G.new(["P", "AI"], 21)
-	g.start([], 0)
+	g.start([], false, 0)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	var theirs: Array = g._cards_of(1)
@@ -217,7 +217,7 @@ func test_spells() -> void:
 
 func test_anchor() -> void:
 	var g := G.new(["P", "AI"], 31)
-	g.start([], 0)
+	g.start([], false, 0)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	var theirs: Array = g._cards_of(1)
@@ -336,7 +336,7 @@ func test_custom_deck() -> void:
 ## resulting events to the run, like the UI does.
 func _track_match(run, seat: int, ok: bool) -> void:
 	var g := G.new(["P", "AI"], 61 + seat, [{}, {}], run._build_stack(false))
-	g.start([], 0)
+	g.start([], false, 0)
 	_play(g)
 	var mine: Array = g._cards_of(seat)
 	var top := g._draw_from_deck()
@@ -594,7 +594,7 @@ func test_synergies() -> void:
 
 func _track_peek(run) -> void:
 	var g := G.new(["P", "AI"], 77, [{}, {}], run._build_stack(false))
-	g.start([], 0)
+	g.start([], false, 0)
 	_play(g)
 	var mine: Array = g._cards_of(0)
 	g.current = 0
@@ -888,7 +888,7 @@ func test_card_value_matrix() -> void:
 	st.add_source(1, Content.def("midas").effects, "midas")
 	st.add_source(2, Content.def("heartbreak").effects, "heartbreak")
 	var g := G.new(["A", "B"], 91, [{"red_king": 10}, {}], st)
-	g.start([], 0)
+	g.start([], false, 0)
 	var ids: Array = g._cards_of(0)
 	var cases := [
 		[0, 13, 2, "", 10],        # red king of Hearts: reduced, not doubled
@@ -913,7 +913,7 @@ func test_card_value_matrix() -> void:
 ## The AI's remembered-card value uses the same scoring hooks as the rules.
 func test_ai_valuation() -> void:
 	var g := G.new(["P", "AI"], 81, [{}, {"red_king": 10}], _stack([], ["heartbreak"]))
-	g.start([], 0)
+	g.start([], false, 0)
 	_play(g)
 	var ai := CambioAI.new(1, "shark", 1.0, [], 3)
 	var id: int = g._cards_of(1)[0]

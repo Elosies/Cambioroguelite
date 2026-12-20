@@ -11,7 +11,7 @@ static var _defs := {}
 ## Valid tags (the "tags" of every content). Add new ones here; the validator rejects others.
 const TAGS := ["tempo", "vision", "defense", "match", "economy", "kings", "score", "curse", "hearts"]
 ## Keys a content definition may have (`id` and `type` are filled in by the registry).
-const FIELDS := ["id", "type", "name", "kind", "rarity", "price", "tags", "desc", "effects", "color", "signature", "cheat", "cheats", "scene"]
+const FIELDS := ["id", "type", "name", "kind", "rarity", "price", "tags", "desc", "effects", "color", "signature", "cheat", "cheats", "scene", "tier"]
 static var _ids_by_type := {}
 static var _bosses: Array = []
 

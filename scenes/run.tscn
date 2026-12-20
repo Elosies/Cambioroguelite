@@ -1,12 +1,181 @@
-[gd_scene format=3 uid="uid://d36psu6ldgr6o"]
+[gd_scene load_steps=4 format=3 uid="uid://d36psu6ldgr6o"]
 
 [ext_resource type="Script" uid="uid://denv6ypxupv5n" path="res://scripts/run/run_screen.gd" id="1"]
+[ext_resource type="Theme" path="res://ui/theme.tres" id="2"]
 
-[node name="RunScreen" type="Control" unique_id=780481471]
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[node name="RunScreen" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2")
 script = ExtResource("1")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 28
+
+[node name="Outer" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Top" type="HBoxContainer" parent="Margin/Outer"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Header" type="Label" parent="Margin/Outer/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "STAGE 1/3   ♥♥♥   $0   seed ABC"
+
+[node name="Track" type="HBoxContainer" parent="Margin/Outer/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="Body" type="HBoxContainer" parent="Margin/Outer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="MainScroll" type="ScrollContainer" parent="Margin/Outer/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("empty")
+horizontal_scroll_mode = 0
+
+[node name="Main" type="VBoxContainer" parent="Margin/Outer/Body/MainScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Side" type="VBoxContainer" parent="Margin/Outer/Body"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SlotsPanel" type="PanelContainer" parent="Margin/Outer/Body/Side"]
+layout_mode = 2
+
+[node name="SlotsBox" type="VBoxContainer" parent="Margin/Outer/Body/Side/SlotsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StagePanel" type="PanelContainer" parent="Margin/Outer/Body/Side"]
+layout_mode = 2
+
+[node name="StageEffectsBox" type="VBoxContainer" parent="Margin/Outer/Body/Side/StagePanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BossPanel" type="PanelContainer" parent="Margin/Outer/Body/Side"]
+layout_mode = 2
+
+[node name="BossBox" type="VBoxContainer" parent="Margin/Outer/Body/Side/BossPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Buttons" type="HBoxContainer" parent="Margin/Outer/Body/Side"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DeckBtn" type="Button" parent="Margin/Outer/Body/Side/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 16
+text = "DECK"
+
+[node name="MenuBtn" type="Button" parent="Margin/Outer/Body/Side/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 16
+text = "SAVE & MENU"
+
+[node name="DeckOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(900, 560)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -450.0
+offset_top = -280.0
+offset_right = 450.0
+offset_bottom = 280.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="V" type="VBoxContainer" parent="DeckOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DeckTitle" type="Label" parent="DeckOverlay/V"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "YOUR DECK"
+autowrap_mode = 3
+
+[node name="DeckScroll" type="ScrollContainer" parent="DeckOverlay/V"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="DeckGrid" type="GridContainer" parent="DeckOverlay/V/DeckScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 8
+
+[node name="CloseBtn" type="Button" parent="DeckOverlay/V"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 16
+text = "CLOSE"
+
+[node name="Toast" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -400.0
+offset_top = -60.0
+offset_right = 400.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.4, 0.3, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
