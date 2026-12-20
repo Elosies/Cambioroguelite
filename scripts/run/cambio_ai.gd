@@ -10,8 +10,10 @@ var personality: Dictionary
 var skill := 0.5               # 0..1: memory reliability and decision quality
 var cheats: Array = []
 var memory := {}               # card id -> [rank, suit]
-var used_pickpocket := false
+var used_pickpocket := false   # cheat swaps already performed (see ai_cheat_swaps)
+var swaps_used := 0
 
+var _effects := EffectStack.new() # AI abilities (ai_* stats) granted by its cheats
 var _rng := RandomNumberGenerator.new()
 
 
@@ -20,6 +22,8 @@ func _init(p_seat: int, p_personality: String, p_skill: float, p_cheats: Array =
 	personality = RunData.PERSONALITIES[p_personality]
 	skill = p_skill
 	cheats = p_cheats
+	for id in cheats:
+		_effects.add_source(seat, Content.def(id).get("effects", []), id)
 	if rng_seed == 0:
 		_rng.randomize()
 	else:
@@ -34,8 +38,7 @@ func think_time() -> float:
 ## Seconds before slamming a match it has spotted.
 func reaction_time() -> float:
 	var base: float = lerpf(2.6, 0.9, skill) * float(personality.speed)
-	if cheats.has("quick_hands"):
-		base *= 0.45
+	base *= float(_effects.stat(seat, "ai_reaction_mul", 1.0))
 	return base * _rng.randf_range(0.8, 1.25)
 
 
@@ -149,7 +152,7 @@ func match_choice(game: CambioGame) -> int:
 
 ## Boss cheat: returns [own_id, victim_card_id] to steal-swap, or [].
 func pickpocket_choice(game: CambioGame, victim: int) -> Array:
-	if not cheats.has("pickpocket") or used_pickpocket:
+	if swaps_used >= int(_effects.stat(seat, "ai_cheat_swaps", 0)):
 		return []
 	if game.phase != CambioGame.Phase.PLAY or game.current != seat or game.turn_state != CambioGame.Turn.AWAIT_DRAW:
 		return []
@@ -161,6 +164,7 @@ func pickpocket_choice(game: CambioGame, victim: int) -> Array:
 		return []
 	if _value(game, own) < UNKNOWN_VALUE:
 		return []
+	swaps_used += 1
 	used_pickpocket = true
 	return [own, theirs[_rng.randi_range(0, theirs.size() - 1)]]
 
@@ -180,7 +184,7 @@ func _decide_start(game: CambioGame) -> Array:
 		var v := float(game.card_value(top, seat))
 		var worst := _worst_own(game, game._swappable(seat))
 		var deck_guess := UNKNOWN_VALUE
-		if cheats.has("marked_deck") and not game.deck.is_empty():
+		if _effects.flag(seat, "ai_sees_top_deck") and not game.deck.is_empty():
 			deck_guess = game.card_value(game.deck.back(), seat)
 		if worst != -1 and v <= personality.take_max and _value(game, worst) - v > personality.swap_margin + 0.5 and v < deck_guess + 1.0:
 			return ["take_discard", -1]
