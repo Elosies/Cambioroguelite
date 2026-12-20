@@ -2,9 +2,56 @@ extends SceneTree
 ## Singleplayer tests: new rule modifiers/spells plus headless roguelite run
 ## simulations (an AI plays the player seat).
 ##   godot --headless --path . --script res://tests/test_run.gd [-- --runs=20 --verbose]
+## The "safety net" tests pin the current behaviour of every charm, item, boss
+## cheat and spell plus a fixed-seed simulate_runs snapshot, so refactors can
+## be shown to be behaviour-neutral. After an intended balance change, print
+## the new snapshot with `-- --snapshot` and paste it into SNAPSHOT.
 
 const G := preload("res://scripts/core/cambio_game.gd")
 const RUN_SCRIPT := preload("res://scripts/run/run.gd")
+
+## Player mods each mod-changing charm adds on top of the base mods.
+const CHARM_MODS := {
+	"hourglass": {"turn_limit": 10},
+	"third_eye": {"peeks": 3},
+	"oracle": {"peeks": 99},
+	"iron_gut": {"no_penalty": true},
+	"lead_weight": {"score_offset": -2},
+	"midas": {"midas": true},
+	"double_agent": {"free_give": true},
+	"cold_hands": {"red_king": 10},
+}
+const NON_MOD_SLOTS := ["sticky_fingers", "piggy_bank", "coupon", "second_wind", "golden_touch", "spyglass", "phoenix", "peek_potion", "opera_glass", "sand_timer"]
+## Boss cheats that change the boss seat's mods (stage 1: turn cap 8).
+const BOSS_MODS := {
+	"overtime": {"turn_limit": 10},
+	"short_hand": {"hand_size": 3, "peeks": 1, "turn_limit": 6},
+	"xray": {"peeks": 3},
+	"slippery": {"no_penalty": true},
+	"crooked": {"score_offset": -1},
+	"heart_seal": {"hearts_four": true},
+}
+## Boss cheats that change the player's mods during the boss phase.
+const PLAYER_VS_BOSS_MODS := {
+	"blindfold": {"peeks": 1},
+	"heavy_crown": {"red_king": 30},
+	"heartbreak": {"double_off_suit": true},
+}
+## Cheats handled in CambioAI or not at all in the mods.
+const NO_MOD_CHEATS := ["marked_deck", "pickpocket", "quick_hands"]
+
+const SNAPSHOT_RUNS := 8
+## simulate_runs(SNAPSHOT_RUNS) with seeds SIM0.. - tied to Godot's RNG and hash.
+const SNAPSHOT := [
+	"SIM0: stage=1 won=false lives=0 gold=4 slots=[] deck=52 stats={ \"games\": 3, \"wins\": 0, \"matches\": 0, \"misses\": 1, \"cambios\": 0, \"gold_earned\": 0, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 0, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM1: stage=1 won=false lives=0 gold=5 slots=[\"golden_touch\", \"hourglass\"] deck=52 stats={ \"games\": 4, \"wins\": 0, \"matches\": 4, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 12, \"best_score\": 5, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM2: stage=3 won=false lives=0 gold=25 slots=[\"spyglass\", \"lead_weight\", \"sticky_fingers\", \"hourglass\", \"cold_hands\"] deck=52 stats={ \"games\": 26, \"wins\": 10, \"matches\": 28, \"misses\": 5, \"cambios\": 12, \"gold_earned\": 95, \"best_score\": -2, \"bosses\": 2, \"items_used\": 0, \"bought\": 12, \"spells\": 5, \"lives_lost\": 1 }",
+	"SIM3: stage=1 won=false lives=0 gold=5 slots=[\"sticky_fingers\", \"piggy_bank\"] deck=52 stats={ \"games\": 4, \"wins\": 0, \"matches\": 2, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 9, \"best_score\": 8, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM4: stage=1 won=false lives=0 gold=0 slots=[\"iron_gut\", \"hourglass\"] deck=53 stats={ \"games\": 5, \"wins\": 1, \"matches\": 7, \"misses\": 1, \"cambios\": 2, \"gold_earned\": 10, \"best_score\": 2, \"bosses\": 0, \"items_used\": 0, \"bought\": 3, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM5: stage=1 won=false lives=0 gold=2 slots=[\"third_eye\"] deck=53 stats={ \"games\": 4, \"wins\": 0, \"matches\": 1, \"misses\": 0, \"cambios\": 0, \"gold_earned\": 8, \"best_score\": 4, \"bosses\": 0, \"items_used\": 0, \"bought\": 2, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM6: stage=1 won=false lives=0 gold=6 slots=[\"third_eye\"] deck=51 stats={ \"games\": 5, \"wins\": 1, \"matches\": 5, \"misses\": 0, \"cambios\": 2, \"gold_earned\": 10, \"best_score\": 4, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
+	"SIM7: stage=1 won=false lives=0 gold=6 slots=[] deck=52 stats={ \"games\": 5, \"wins\": 0, \"matches\": 3, \"misses\": 0, \"cambios\": 1, \"gold_earned\": 10, \"best_score\": 3, \"bosses\": 0, \"items_used\": 0, \"bought\": 1, \"spells\": 0, \"lives_lost\": 1 }",
+]
 
 var failures := 0
 
@@ -23,7 +70,22 @@ func _init() -> void:
 	test_heartbound()
 	test_cheat_swap()
 	test_custom_deck()
+	test_charm_mods()
+	test_charm_economy()
+	test_phase_rewards_and_failure()
+	test_spyglass()
+	test_items()
+	test_shop_rules()
+	test_boss_cheat_mods()
+	test_boss_cheats_in_game()
+	test_ai_cheats()
+	test_cheat_interactions()
+	test_spell_golden()
+	test_spell_purchase()
+	test_card_value_matrix()
+	test_ai_valuation()
 	test_ai_games()
+	test_snapshot_runs(args.has("snapshot"))
 	simulate_runs(int(args.get("runs", "12")), args.has("verbose"))
 	print("RESULT: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(1 if failures > 0 else 0)
@@ -252,6 +314,483 @@ func test_custom_deck() -> void:
 	check(golden == 1, "custom deck keeps spells")
 
 
+# =========================================================================
+# Safety net: pins the current behaviour of charms, items, boss cheats and
+# spells before they move into modular effect definitions.
+# =========================================================================
+
+## A headless run in the given phase (0 qualifier, 1 tourney, 2 boss).
+func _mk_run(slots: Array = [], phase: int = 0, cheats: Array = []):
+	var run = RUN_SCRIPT.new()
+	run.headless = true
+	root.add_child(run)
+	run.new_run("SAFETYNET")
+	run.s.slots = slots.duplicate()
+	run.s.boss = {"name": "Test Boss", "cheats": cheats.duplicate(), "scene": ""}
+	run.s.phase = phase
+	run.begin_phase()
+	return run
+
+
+func _player_mods_with(run, slots: Array) -> Dictionary:
+	run.s.slots = slots
+	return run._player_mods()
+
+
+func _boss_mods_with(run, cheats: Array) -> Dictionary:
+	run.s.boss.cheats = cheats
+	return run._boss_mods()
+
+
+func _with(base: Dictionary, extra: Dictionary) -> Dictionary:
+	var m := base.duplicate()
+	m.merge(extra, true)
+	return m
+
+
+## Every mod-changing charm sets exactly its own mods; the rest change nothing.
+func test_charm_mods() -> void:
+	var run = _mk_run()
+	var base: Dictionary = run._player_mods()
+	check(base == {"turn_limit": 8, "peeks": 2}, "base player mods (got %s)" % str(base))
+	for id in CHARM_MODS:
+		var got: Dictionary = _player_mods_with(run, [id])
+		check(got == _with(base, CHARM_MODS[id]), "charm %s mods (got %s)" % [id, str(got)])
+	for id in NON_MOD_SLOTS:
+		check(_player_mods_with(run, [id]) == base, "%s leaves the player mods alone" % id)
+	var stacked: Dictionary = _player_mods_with(run, ["hourglass", "third_eye", "oracle", "iron_gut"])
+	check(stacked == _with(base, {"turn_limit": 10, "peeks": 99, "no_penalty": true}), "charms stack; oracle beats third eye (got %s)" % str(stacked))
+	run.s.slots = []
+	run.s.stage = 5
+	check(run.turn_cap() == 7 and run._player_mods().turn_limit == 7, "turn cap 7 from stage 5")
+	run.s.stage = 9
+	check(run.turn_cap() == 6 and run._player_mods().turn_limit == 6, "turn cap 6 in endless")
+	run.queue_free()
+
+
+## Charms that act on gold, prices and thresholds rather than on the game rules.
+func test_charm_economy() -> void:
+	var run = _mk_run()
+	# Sticky Fingers: +$1 per own successful match, nothing else.
+	var gold: int = run.s.gold
+	run._track({"type": "match", "seat": 0, "ok": true})
+	check(run.s.gold == gold and run.s.stats.matches == 1, "no charm: a match pays nothing")
+	run.s.slots = ["sticky_fingers"]
+	run._track({"type": "match", "seat": 0, "ok": true})
+	check(run.s.gold == gold + 1 and run.s.stats.gold_earned == 1, "sticky fingers: +$1 per match")
+	run._track({"type": "match", "seat": 1, "ok": true})
+	run._track({"type": "match", "seat": 0, "ok": false})
+	check(run.s.gold == gold + 1 and run.s.stats.misses == 1, "sticky fingers ignores opponents and misses")
+	run._track({"type": "cambio", "seat": 0})
+	check(run.s.stats.cambios == 1, "own cambio is counted")
+	# Piggy Bank: interest cap.
+	run.s.slots = []
+	check(run.interest_cap() == 5, "interest cap 5")
+	run.s.gold = 60
+	run.open_shop()
+	check(run.s.gold == 65 and run.s.shop.interest == 5, "interest capped at $5 (gold %d)" % run.s.gold)
+	run.s.slots = ["piggy_bank"]
+	check(run.interest_cap() == 10, "piggy bank: interest cap 10")
+	run.s.gold = 60
+	run.open_shop()
+	check(run.s.gold == 70 and run.s.shop.interest == 10, "piggy bank: interest capped at $10 (gold %d)" % run.s.gold)
+	run.s.gold = 12
+	run.open_shop()
+	check(run.s.shop.interest == 2, "interest is $1 per $5 below the cap")
+	# Coupon: $1 off, never below $1.
+	run.s.slots = []
+	check(run.price({"price": 5}) == 5 and run.price({"price": 1}) == 1, "prices without coupon")
+	run.s.slots = ["coupon"]
+	check(run.price({"price": 5}) == 4 and run.price({"price": 1}) == 1, "coupon: $1 off, minimum $1")
+	# Second Wind: qualifier threshold.
+	run.s.slots = []
+	check(run.qualifier_limit() == RunData.qualifier_threshold(1), "qualifier limit without charm")
+	run.s.slots = ["second_wind"]
+	check(run.qualifier_limit() == RunData.qualifier_threshold(1) + 6, "second wind: qualifier limit +6")
+	run.queue_free()
+
+
+## Phase rewards (incl. Golden Touch) and the life loss on failure (incl. Phoenix).
+func test_phase_rewards_and_failure() -> void:
+	var run = _mk_run()
+	# Qualifier at stage 1 (limit 40): total 30 -> margin $2, no unused turns.
+	run.s.progress.scores = [10, 10, 10]
+	var gold: int = run.s.gold
+	run._finish_phase(true)
+	check(run.s.result.reward == 6 and run.s.gold == gold + 6, "qualifier reward 4 + margin 2 (got %d)" % run.s.result.reward)
+	check(run.s.screen == "result" and run.s.result.passed, "cleared phase shows the result screen")
+	run.s.slots = ["golden_touch"]
+	gold = run.s.gold
+	run._finish_phase(true)
+	check(run.s.result.reward == 9 and run.s.gold == gold + 9, "golden touch: +$3 on top (got %d)" % run.s.result.reward)
+	# Unused turns pay $1 per 2, capped at $3.
+	run.s.slots = []
+	run.s.progress = {"game": 3, "scores": [10, 10, 10], "unused": 20}
+	gold = run.s.gold
+	run._finish_phase(true)
+	check(run.s.result.reward == 9, "qualifier reward caps unused turns at $3 (got %d)" % run.s.result.reward)
+	# Tourney: $5 + lowest-score bonus.
+	run.s.phase = 1
+	run.begin_phase()
+	run.s.progress.best = 2
+	run._finish_phase(true)
+	check(run.s.result.reward == 7, "tourney reward 5 + best (got %d)" % run.s.result.reward)
+	# Boss: $8 + stage, counts as a defeated boss.
+	run.s.phase = 2
+	run.begin_phase()
+	run._finish_phase(true)
+	check(run.s.result.reward == 9 and run.s.stats.bosses == 1, "boss reward 8 + stage (got %d)" % run.s.result.reward)
+	# Failure costs a life; the last life ends the run.
+	run.s.lives = 2
+	run._finish_phase(false)
+	check(run.s.lives == 1 and not run.s.result.gameover and run.s.stats.lives_lost == 1, "failing costs a life")
+	run._finish_phase(false)
+	check(run.s.lives == 0 and run.s.result.gameover and run.s.dead, "failing the last life is game over")
+	# Phoenix burns instead of a life.
+	var run2 = _mk_run(["phoenix", "coupon"])
+	run2._finish_phase(false)
+	check(run2.s.lives == RunData.START_LIVES and not run2.s.result.gameover, "phoenix: no life lost")
+	check(run2.s.slots == ["coupon"], "phoenix is consumed, other slots stay (got %s)" % str(run2.s.slots))
+	check(run2.s.stats.lives_lost == 0, "phoenix: no lives_lost stat")
+	run2._finish_phase(false)
+	check(run2.s.result.gameover, "second failure without phoenix ends the run")
+	run.queue_free()
+	run2.queue_free()
+
+
+## Opponent cards a spyglass reveals at the start of a game.
+func _spied_cards(run) -> int:
+	var n := 0
+	for e in run.take_events():
+		if e.type == "reveal" and run.game.find_owner(e.card) != 0:
+			n += 1
+	return n
+
+
+func test_spyglass() -> void:
+	var plain = _mk_run([], 1)
+	plain.start_game()
+	check(plain.game.seat_count() == 4, "tourney game has 4 seats")
+	check(_spied_cards(plain) == 0, "no spyglass: no opponent card revealed")
+	var glass = _mk_run(["spyglass"], 1)
+	glass.start_game()
+	check(_spied_cards(glass) == 1, "spyglass reveals exactly one opponent card")
+	var solo = _mk_run(["spyglass"], 0)
+	solo.start_game()
+	check(solo.game.seat_count() == 1 and _spied_cards(solo) == 0, "spyglass does nothing in solo games")
+	plain.queue_free()
+	glass.queue_free()
+	solo.queue_free()
+
+
+func test_items() -> void:
+	var run = _mk_run(["peek_potion"])
+	check(run.use_item(0) != "", "items only work during a game")
+	run.start_game()
+	check(run.use_item(7) == "No such item." and run.use_item(-1) == "No such item.", "bad slot index")
+	check(run.use_item(0) == "", "peek potion is usable")
+	check(run.game.free_peeks[0] == {"own": 1, "other": 0}, "peek potion grants an own peek")
+	check(run.s.slots.is_empty() and run.s.stats.items_used == 1 and run._used_items == ["peek_potion"], "used items leave the slots")
+	var own: int = run.game._cards_of(0)[0]
+	check(run.game.free_peek(0, own) == "", "granted peek can be spent")
+	check(run.game.free_peek(0, own) != "", "peek is spent only once")
+	# Charms and the heart are not usable.
+	run.s.slots = ["hourglass", "heart"]
+	check(run.use_item(0) == "That isn't usable." and run.use_item(1) == "That isn't usable.", "charms and hearts can't be used")
+	check(run.s.slots == ["hourglass", "heart"], "failed use keeps the slot")
+	# Sand Timer: +3 turns.
+	run.s.slots = ["sand_timer"]
+	var limit: int = run.game.turn_limit(0)
+	check(run.use_item(0) == "" and run.game.turn_limit(0) == limit + 3, "sand timer: +3 turns")
+	# Opera Glass: needs an opponent.
+	run.s.slots = ["opera_glass"]
+	check(run.use_item(0) == "There's nobody to spy on." and run.s.slots == ["opera_glass"], "opera glass fails solo")
+	run.queue_free()
+	var duel = _mk_run(["opera_glass"], 2)
+	duel.start_game()
+	check(duel.use_item(0) == "", "opera glass usable against a boss")
+	check(duel.game.free_peeks[0] == {"own": 0, "other": 1}, "opera glass grants an opponent peek")
+	var theirs: int = duel.game._cards_of(1)[0]
+	check(duel.game.free_peek(0, theirs) == "", "peek at the boss's card")
+	duel.queue_free()
+
+
+## Buying, selling and slot rules, including the instant Heart.
+func test_shop_rules() -> void:
+	var run = _mk_run()
+	run.s.shop = {"kind": "shop", "rerolls": 0, "removals": 0, "interest": 0, "offers": [
+		{"type": "item", "id": "heart", "price": 9, "sold": false},
+		{"type": "item", "id": "hourglass", "price": 5, "sold": false},
+		{"type": "item", "id": "peek_potion", "price": 3, "sold": false},
+	]}
+	run.s.gold = 8
+	check(run.buy(0) == "Not enough gold.", "can't afford the heart")
+	run.s.gold = 30
+	check(run.buy(0) == "" and run.s.lives == RunData.START_LIVES + 1 and run.s.slots.is_empty(), "heart: +1 life, no slot")
+	check(run.s.gold == 21 and run.s.shop.offers[0].sold, "heart is paid and sold")
+	check(run.buy(0) == "Already sold.", "sold offers stay sold")
+	check(run.buy(1) == "" and run.s.slots == ["hourglass"], "charm fills a slot")
+	run.s.shop.offers[1].sold = false
+	check(run.buy(1) == "You already have that charm.", "no duplicate charms")
+	check(run.buy(2) == "" and run.s.slots == ["hourglass", "peek_potion"], "item fills a slot")
+	run.s.shop.offers[2].sold = false
+	check(run.buy(2) == "" and run.s.slots.size() == 3, "duplicate items are allowed")
+	run.s.slots = ["a", "b", "c", "d", "e"]
+	run.s.shop.offers[2].sold = false
+	check(run.buy(2).begins_with("All 5 slots are full"), "slot cap")
+	# Selling gives half the price, at least $1.
+	run.s.slots = ["hourglass", "heart", "sand_timer"]
+	check(run.sell_value(0) == 2 and run.sell_value(1) == 4 and run.sell_value(2) == 1, "sell values")
+	var gold: int = run.s.gold
+	check(run.sell(0) == "" and run.s.gold == gold + 2 and run.s.slots == ["heart", "sand_timer"], "selling pays and frees the slot")
+	check(run.sell(5) != "", "can't sell an empty slot")
+	run.queue_free()
+
+
+func test_boss_cheat_mods() -> void:
+	var run = _mk_run([], 2)
+	check(_boss_mods_with(run, []) == {"turn_limit": 8}, "boss without cheats has the base mods")
+	for id in BOSS_MODS:
+		var got: Dictionary = _boss_mods_with(run, [id])
+		check(got == _with({"turn_limit": 8}, BOSS_MODS[id]), "boss cheat %s mods (got %s)" % [id, str(got)])
+	for id in PLAYER_VS_BOSS_MODS.keys() + NO_MOD_CHEATS:
+		check(_boss_mods_with(run, [id]) == {"turn_limit": 8}, "boss cheat %s doesn't touch the boss mods" % id)
+	check(_boss_mods_with(run, ["overtime", "short_hand"]) == {"turn_limit": 8, "hand_size": 3, "peeks": 1}, "overtime + short hand net 8 turns")
+	check(_boss_mods_with(run, ["short_hand", "xray"]).peeks == 3, "x-ray overrides short hand's peeks (current order)")
+	# Player-side effects only apply during the boss phase.
+	var base: Dictionary = _player_mods_with(run, [])
+	for id in PLAYER_VS_BOSS_MODS:
+		run.s.boss.cheats = [id]
+		run.s.phase = 2
+		check(run._player_mods() == _with(base, PLAYER_VS_BOSS_MODS[id]), "boss cheat %s changes the player mods" % id)
+		run.s.phase = 0
+		check(run._player_mods() == base, "boss cheat %s is inert outside the boss phase" % id)
+	for id in BOSS_MODS.keys() + NO_MOD_CHEATS:
+		run.s.boss.cheats = [id]
+		run.s.phase = 2
+		check(run._player_mods() == base, "boss cheat %s leaves the player mods alone" % id)
+	run.queue_free()
+
+
+## Cheats end to end: start_game wires mods and AI cheats into the game.
+func test_boss_cheats_in_game() -> void:
+	var run = _mk_run([], 2, ["short_hand"])
+	run.start_game()
+	var g: G = run.game
+	check(g._cards_of(1).size() == 3 and g.peeks_left[1] == 1 and g.turn_limit(1) == 6, "short hand in game")
+	check(g._cards_of(0).size() == 4 and g.turn_limit(0) == 8, "short hand leaves the player alone")
+	check(run.ais[1].cheats == ["short_hand"] and g.names[1] == "Test Boss", "boss AI receives its cheats")
+	run.queue_free()
+	run = _mk_run([], 2, ["xray", "overtime", "crooked", "slippery"])
+	run.start_game()
+	g = run.game
+	check(g.peeks_left[1] == 3 and g.turn_limit(1) == 10 and g.turn_limit(0) == 8, "x-ray and overtime in game")
+	check(g.mods[1].score_offset == -1 and g.mods[1].no_penalty, "crooked and slippery in game")
+	run.queue_free()
+	run = _mk_run([], 2, ["heart_seal"])
+	run.start_game()
+	g = run.game
+	for id in g._cards_of(1):
+		_set_card(g, id, 5, 2)
+	check(g.hand_score(1) == 4, "heart seal: all Hearts scores 4")
+	run.queue_free()
+	run = _mk_run([], 2, ["heavy_crown", "blindfold", "heartbreak"])
+	run.start_game()
+	g = run.game
+	check(g.peeks_left[0] == 1, "blindfold: one peek fewer")
+	var ids: Array = g._cards_of(0)
+	_set_card(g, ids[0], 13, 2)
+	_set_card(g, ids[1], 13, 1)
+	_set_card(g, ids[2], 5, 2)
+	_set_card(g, ids[3], 5, 0)
+	check(g.card_value(ids[0], 0) == 30 and g.card_value(ids[1], 0) == 60, "heavy crown + heartbreak: 30 on Hearts, doubled off suit")
+	check(g.card_value(ids[2], 0) == 5 and g.card_value(ids[3], 0) == 10, "heartbreak doubles non-Hearts only")
+	run.queue_free()
+	# Qualifier games ignore leftover boss cheats and have no AI.
+	run = _mk_run([], 0, ["heavy_crown"])
+	run.start_game()
+	check(run.ais.is_empty() and run.game.mods[0].red_king == 20, "boss cheats are inert in qualifiers")
+	run.queue_free()
+
+
+func _ai_table(rng_seed: int) -> G:
+	var g := G.new(["P", "AI"], rng_seed)
+	g.start()
+	_play(g)
+	g.current = 1
+	g.turn_state = G.Turn.AWAIT_DRAW
+	return g
+
+
+func test_ai_cheats() -> void:
+	# Quick Hands: the same reaction roll, scaled by 0.45.
+	var slow := CambioAI.new(1, "shark", 0.5, [], 5).reaction_time()
+	var fast := CambioAI.new(1, "shark", 0.5, ["quick_hands"], 5).reaction_time()
+	check(is_equal_approx(fast, slow * 0.45), "quick hands: reactions x0.45 (%f vs %f)" % [fast, slow])
+	# Marked Deck: the AI knows the deck top and declines a discard that isn't better.
+	var g := _ai_table(71)
+	var theirs: Array = g._cards_of(1)
+	var top := g._draw_from_deck()
+	_set_card(g, top, 3, 0)
+	g._put_on_discard(top)
+	_set_card(g, g.deck.back(), 1, 0)
+	var plain := CambioAI.new(1, "shark", 1.0, [], 5)
+	plain.memory[theirs[0]] = [10, 0]
+	check(plain.decide(g) == ["take_discard", -1], "no cheat: takes the 3 over an unknown deck card")
+	var marked := CambioAI.new(1, "shark", 1.0, ["marked_deck"], 5)
+	marked.memory[theirs[0]] = [10, 0]
+	check(marked.decide(g) == ["draw", -1], "marked deck: draws because the deck top (A) is better")
+	_set_card(g, g.deck.back(), 9, 0)
+	check(marked.decide(g) == ["take_discard", -1], "marked deck: still takes a discard that beats the deck top")
+	# Pickpocket: once per game, only after the first turn, only with the cheat.
+	var g2 := _ai_table(72)
+	var honest := CambioAI.new(1, "shark", 1.0, [], 6)
+	var thief := CambioAI.new(1, "shark", 1.0, ["pickpocket"], 6)
+	g2.turns_taken[1] = 1
+	check(honest.pickpocket_choice(g2, 0).is_empty(), "no cheat, no pickpocket")
+	g2.turns_taken[1] = 0
+	check(thief.pickpocket_choice(g2, 0).is_empty(), "no pickpocket before its first turn")
+	g2.turns_taken[1] = 1
+	var pick: Array = thief.pickpocket_choice(g2, 0)
+	check(pick.size() == 2 and g2.find_owner(pick[0]) == 1 and g2.find_owner(pick[1]) == 0, "pickpocket picks an own and a victim card")
+	check(thief.used_pickpocket and thief.pickpocket_choice(g2, 0).is_empty(), "pickpocket works once")
+	check(g2.cheat_swap(1, pick[0], pick[1]) == "" and g2.find_owner(pick[1]) == 1, "the pickpocket swap goes through")
+
+
+## Interactions between charms and cheats that the refactor must preserve.
+func test_cheat_interactions() -> void:
+	var run = _mk_run([], 2, ["heavy_crown"])
+	check(run._player_mods().red_king == 30, "heavy crown alone: red kings 30")
+	# Cold Hands is applied last in _player_mods, so it overrides Heavy Crown.
+	run.s.slots = ["cold_hands"]
+	check(run._player_mods().red_king == 10, "cold hands overrides heavy crown (10, not 30)")
+	# Blindfold subtracts from whatever the peek charms set, never below 0.
+	run.s.boss.cheats = ["blindfold"]
+	run.s.slots = []
+	check(run._player_mods().peeks == 1, "blindfold: 2 -> 1 peeks")
+	run.s.slots = ["third_eye"]
+	check(run._player_mods().peeks == 2, "blindfold + third eye: 3 -> 2 peeks")
+	run.s.slots = ["oracle"]
+	check(run._player_mods().peeks == 98, "blindfold + oracle: 99 -> 98 peeks")
+	# Hourglass and Overtime both add turns, on different seats.
+	run.s.boss.cheats = ["overtime"]
+	run.s.slots = ["hourglass"]
+	check(run._player_mods().turn_limit == 10 and run._boss_mods().turn_limit == 10, "hourglass and overtime are independent")
+	# Heavy Crown + Heartbreak + Midas on one hand.
+	run.s.boss.cheats = ["heavy_crown", "heartbreak"]
+	run.s.slots = ["midas"]
+	run.start_game()
+	var g: G = run.game
+	var ids: Array = g._cards_of(0)
+	_set_card(g, ids[0], 13, 2)
+	_set_card(g, ids[1], 13, 0)
+	check(g.card_value(ids[0], 0) == -1 and g.card_value(ids[1], 0) == -2, "midas beats heavy crown; heartbreak doubles the -1 off suit")
+	run.queue_free()
+
+
+## Golden pays $2 per card in the player's hand when a game ends.
+func test_spell_golden() -> void:
+	var run = _mk_run()
+	run.start_game()
+	var g: G = run.game
+	var mine: Array = g._cards_of(0)
+	for i in mine.size():
+		_set_card(g, mine[i], 1, 0, "golden" if i < 2 else "")
+	var gold: int = run.s.gold
+	g._end_round("test")
+	run._flush()
+	check(run.s.gold == gold + 4 and run.s.stats.gold_earned == 4, "two golden cards pay $4 (gold %d)" % run.s.gold)
+	check(run.s.last_game.lines.has("Golden cards: +$4"), "golden payout is reported")
+	run.queue_free()
+	# Opponents' golden cards and a hand without golden pay nothing.
+	var duel = _mk_run([], 1)
+	duel.start_game()
+	g = duel.game
+	for id in g._cards_of(0):
+		_set_card(g, id, 1, 0)
+	for id in g._cards_of(1):
+		_set_card(g, id, 1, 0, "golden")
+	gold = duel.s.gold
+	g._end_round("test")
+	duel._flush()
+	check(duel.s.gold == gold and duel.s.stats.gold_earned == 0, "golden only pays the player")
+	duel.queue_free()
+
+
+func test_spell_purchase() -> void:
+	var run = _mk_run()
+	run.s.shop = {"kind": "market", "rerolls": 0, "removals": 0, "interest": 0, "offers": [
+		{"type": "spell", "id": "hollow", "price": 7, "sold": false},
+		{"type": "spell", "id": "golden", "price": 5, "sold": false},
+	]}
+	run.s.gold = 30
+	check(run.buy(0) == "Pick a card for the spell." and run.buy(0, 999) == "Pick a card for the spell.", "a spell needs a target card")
+	check(run.s.gold == 30, "a failed purchase costs nothing")
+	check(run.buy(0, 3) == "" and run.s.deck[3].spell == "hollow", "spell lands on the chosen card")
+	check(run.s.gold == 23 and run.s.stats.spells == 1 and run.s.stats.bought == 1, "spell is paid and counted")
+	check(run.buy(1, 3) == "That card already carries a spell.", "one spell per card")
+	check(run.buy(1, 4) == "" and run.s.deck[4].spell == "golden", "second spell on another card")
+	run.queue_free()
+
+
+## card_value for every mod and spell combination, as it feeds hand_score.
+func test_card_value_matrix() -> void:
+	var g := G.new(["A", "B"], 91, [{"red_king": 10, "double_off_suit": true}, {"midas": true, "double_off_suit": true}])
+	g.spell_owner = 0
+	g.start()
+	var ids: Array = g._cards_of(0)
+	var cases := [
+		[0, 13, 2, "", 10],        # red king of Hearts: reduced, not doubled
+		[0, 13, 1, "", 20],        # red king of Diamonds: reduced to 10, doubled
+		[0, 13, 0, "", -2],        # black king: -1, doubled
+		[0, 13, 1, "hollow", 0],   # hollow wins over red king and doubling
+		[0, 5, 2, "", 5],
+		[0, 5, 0, "", 10],
+		[0, 2, 0, "thorn", 4],     # thorn is harmless to its owner
+		[1, 13, 2, "", -1],        # midas king of Hearts
+		[1, 13, 0, "", -2],        # midas king, doubled off suit
+		[1, 13, 1, "", -2],
+		[1, 2, 0, "thorn", 9],     # 2 doubled + 5 for a non-owner
+		[1, 12, 2, "", 10],
+	]
+	for c in cases:
+		_set_card(g, ids[0], c[1], c[2], c[3])
+		var got := g.card_value(ids[0], c[0])
+		check(got == c[4], "card_value seat %d rank %d suit %d spell '%s' = %d (got %d)" % [c[0], c[1], c[2], c[3], c[4], got])
+
+
+## The AI's remembered-card value mirrors the rules, apart from off-suit doubling.
+func test_ai_valuation() -> void:
+	var g := G.new(["P", "AI"], 81, [{}, {"red_king": 10, "double_off_suit": true}])
+	g.spell_owner = 0
+	g.start()
+	_play(g)
+	var ai := CambioAI.new(1, "shark", 1.0, [], 3)
+	var id: int = g._cards_of(1)[0]
+	var cases := [
+		[13, 1, "", 10.0],
+		[13, 0, "", -1.0],
+		[13, 1, "hollow", 0.0],
+		[2, 0, "thorn", 7.0],
+		[5, 0, "", 5.0],
+	]
+	for c in cases:
+		_set_card(g, id, c[0], c[1], c[2])
+		ai.memory[id] = [c[0], c[1]]
+		check(is_equal_approx(ai._value(g, id), c[3]), "AI value rank %d suit %d spell '%s' = %.1f (got %.1f)" % [c[0], c[1], c[2], c[3], ai._value(g, id)])
+	check(ai._value(g, g._cards_of(1)[1]) == CambioAI.UNKNOWN_VALUE, "unknown cards are valued at 6.5")
+	g.spell_owner = 1
+	_set_card(g, id, 2, 0, "thorn")
+	ai.memory[id] = [2, 0]
+	check(is_equal_approx(ai._value(g, id), 2.0), "thorn is harmless to its owner")
+	var g2 := G.new(["P", "AI"], 82, [{}, {"midas": true}])
+	g2.start()
+	var id2: int = g2._cards_of(1)[0]
+	_set_card(g2, id2, 13, 1)
+	ai.memory[id2] = [13, 1]
+	check(ai._value(g2, id2) == -1.0, "AI counts kings as -1 under Midas")
+
+
 ## AI vs AI games always finish and leave a consistent card count.
 func test_ai_games() -> void:
 	var run = RUN_SCRIPT.new()
@@ -284,11 +823,26 @@ func test_ai_games() -> void:
 	run.queue_free()
 
 
+func test_snapshot_runs(print_only: bool) -> void:
+	var lines := simulate_runs(SNAPSHOT_RUNS, false, false)
+	if print_only:
+		print("SNAPSHOT := [")
+		for l in lines:
+			print("\t%s," % JSON.stringify(l))
+		print("]")
+		return
+	check(lines.size() == SNAPSHOT.size(), "snapshot has %d runs (got %d)" % [SNAPSHOT.size(), lines.size()])
+	for i in mini(lines.size(), SNAPSHOT.size()):
+		check(lines[i] == SNAPSHOT[i], "simulate_runs snapshot changed for run %d\n  expected %s\n  actual   %s" % [i, SNAPSHOT[i], lines[i]])
+
+
 ## Plays whole runs with an AI at the player seat and a simple shopping policy.
-func simulate_runs(count: int, verbose: bool) -> void:
+## Returns one summary line per run; `report` adds statistics and the save test.
+func simulate_runs(count: int, verbose: bool, report: bool = true) -> Array:
 	var run = RUN_SCRIPT.new()
 	run.headless = true
 	root.add_child(run)
+	var summaries: Array = []
 	var reached := {}
 	var phase_tries := {}
 	var phase_fails := {}
@@ -325,8 +879,13 @@ func simulate_runs(count: int, verbose: bool) -> void:
 		check(run.s.gold >= 0, "gold never negative")
 		check(run.s.slots.size() <= RunData.MAX_SLOTS, "slot cap respected")
 		reached[run.s.stage] = reached.get(run.s.stage, 0) + 1
+		var summary := "SIM%d: stage=%d won=%s lives=%d gold=%d slots=%s deck=%d stats=%s" % [r, run.s.stage, run.s.won, run.s.lives, run.s.gold, str(run.s.slots), run.s.deck.size(), str(run.s.stats)]
+		summaries.append(summary)
 		if verbose:
-			print("run %d: stage %d won=%s gold=%d slots=%s deck=%d stats=%s" % [r, run.s.stage, run.s.won, run.s.gold, str(run.s.slots), run.s.deck.size(), str(run.s.stats)])
+			print(summary)
+	if not report:
+		run.queue_free()
+		return summaries
 	var avg := 0.0
 	for x in qual_scores:
 		avg += x
@@ -340,6 +899,7 @@ func simulate_runs(count: int, verbose: bool) -> void:
 		print("  %s  failed %d / %d" % [k, phase_fails.get(k, 0), phase_tries[k]])
 	_test_save_roundtrip(run)
 	run.queue_free()
+	return summaries
 
 
 func _auto_shop(run) -> void:
