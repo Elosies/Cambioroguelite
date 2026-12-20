@@ -21,13 +21,11 @@ const DEFAULT_MODS := {
 	"turn_limit": 0,        # turns this seat gets per round; 0 = unlimited
 	"no_penalty": false,    # wrong matches cost no penalty card
 	"red_king": 20,         # value of red kings in this seat's hand
-	"midas": false,         # every king in this seat's hand is worth -1
 	"score_offset": 0,      # added to this seat's final score
 	"free_give": false,     # matching someone else's card doesn't cost a card
-	"hearts_four": false,   # a hand of only Hearts scores exactly 4
-	"double_off_suit": false, # non-Heart cards in this seat's hand count double
 }
-## Card spells. The anchor/thorn effects refer to `spell_owner` (the run's player).
+## Scoring hooks (midas, hollow, thorn, heartbreak, heart_seal, ...) live in `effects`.
+## Card spells. The anchor effect refers to `spell_owner` (the run's player).
 ## Spell names and colors live in the content registry (Content).
 
 var names: Array = []
@@ -35,6 +33,7 @@ var active: Array = []           # bool per seat (false once disconnected)
 var hands: Array = []            # per seat: Array of card ids or null (fixed slots)
 var peeks_left: Array = []       # initial peeks remaining per seat
 var mods: Array = []             # per seat: DEFAULT_MODS merged with overrides
+var effects: EffectStack = EffectStack.new() # hook effects (scoring) of charms/cheats
 var turns_taken: Array = []      # per seat
 var extra_turns: Array = []      # per seat, granted mid-round
 var bonus: Array = []            # per seat score adjustments from spells
@@ -62,8 +61,10 @@ var _rng := RandomNumberGenerator.new()
 var _used_ids := {}
 
 
-func _init(player_names: Array, rng_seed: int = 0, seat_mods: Array = []) -> void:
+func _init(player_names: Array, rng_seed: int = 0, seat_mods: Array = [], effect_stack: EffectStack = null) -> void:
 	names = player_names.duplicate()
+	if effect_stack != null:
+		effects = effect_stack
 	if rng_seed == 0:
 		_rng.randomize()
 	else:
@@ -507,31 +508,26 @@ func active_count() -> int:
 
 func hand_score(seat: int) -> int:
 	var held := _cards_of(seat)
-	if mods[seat].hearts_four and not held.is_empty() and held.all(func(id): return cards[id].suit == 2):
-		return 4
 	var total: int = mods[seat].score_offset + bonus[seat]
 	for id in held:
 		total += card_value(id, seat)
-	return total
+	var suits: Array = held.map(func(id): return cards[id].suit)
+	return ScoreRules.apply_hand(total, {"suits": suits, "holder": seat}, effects.hooks(ScoreRules.ON_HAND, seat))
 
 
 ## What a card is worth while `holder` has it, including charms and spells.
 func card_value(id: int, holder: int) -> int:
 	var c: Dictionary = cards[id]
-	var m: Dictionary = mods[holder]
-	var v := point_value(c.rank, c.suit)
-	if c.get("spell", "") == "hollow":
-		v = 0
-	elif c.rank == 13:
-		if m.midas:
-			v = -1
-		elif v == 20:
-			v = m.red_king
-	if m.double_off_suit and c.suit != 2:
-		v *= 2
-	if c.get("spell", "") == "thorn" and spell_owner != -1 and holder != spell_owner:
-		v += 5
-	return v
+	return score_card(c.rank, c.suit, c.get("spell", ""), holder)
+
+
+## Value of a face (rank/suit/spell) in `holder`'s hand; also used by the AI for remembered cards.
+func score_card(rank: int, suit: int, spell: String, holder: int) -> int:
+	var v := point_value(rank, suit)
+	if rank == 13 and v == 20:
+		v = mods[holder].red_king
+	var ctx := {"rank": rank, "suit": suit, "holder": holder, "spell_owner": spell_owner}
+	return ScoreRules.apply_card(v, ctx, ScoreRules.card_hooks(effects, holder, spell))
 
 
 func winners() -> Array:

@@ -264,7 +264,7 @@ func start_game() -> void:
 			seat_mods.append(_boss_mods())
 	var game_index: int = s.progress.get("game", s.progress.get("round", s.progress.get("games", 0)))
 	var seed_val: int = absi(hash([s.seed_text, stage, s.phase, s.attempt, game_index])) + 1
-	game = CambioGame.new(names, seed_val, seat_mods)
+	game = CambioGame.new(names, seed_val, seat_mods, _build_stack(phase_name() == "boss"))
 	game.spell_owner = PLAYER
 	ais.clear()
 	for seat in range(1, names.size()):
@@ -335,7 +335,7 @@ func _seat_mods(seat: int, base: Dictionary, with_boss: bool) -> Dictionary:
 			var target: String = e.get("target", EffectStack.TARGET_SELF)
 			var hits: bool = target == EffectStack.TARGET_ALL \
 				or (target == EffectStack.TARGET_SELF) == (src[0] == seat)
-			if hits and CambioGame.DEFAULT_MODS.has(e.stat):
+			if hits and CambioGame.DEFAULT_MODS.has(e.get("stat", "")):
 				touched[e.stat] = true
 	var m := base.duplicate()
 	for name: String in touched:
@@ -729,7 +729,7 @@ func _finish_phase(passed: bool) -> void:
 			reward += bonus
 			for id: String in s.slots:
 				for e: Dictionary in Content.def(id).get("effects", []):
-					if e.stat == "phase_reward_bonus" and e.op == "add":
+					if e.get("stat") == "phase_reward_bonus" and e.op == "add":
 						lines.append("%s: +$%d" % [Content.def(id).name, int(e.value)])
 		_earn(reward)
 		title = "%s CLEARED" % RunData.PHASE_TITLES[phase_name()]

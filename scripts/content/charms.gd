@@ -15,7 +15,7 @@ const DATA := {
 	"golden_touch": {"name": "Golden Touch", "kind": "charm", "rarity": "rare", "price": 6, "tags": ["economy"], "desc": "+$3 whenever you clear a phase.", "effects": [{"stat": "phase_reward_bonus", "op": "add", "value": 3}]},
 	"spyglass": {"name": "Spyglass", "kind": "charm", "rarity": "rare", "price": 6, "tags": ["vision"], "desc": "In games with opponents, see one random opponent card at the start."},
 	"phoenix": {"name": "Phoenix Feather", "kind": "charm", "rarity": "rare", "price": 8, "tags": ["defense"], "desc": "When you would lose a life, the feather burns instead."},
-	"midas": {"name": "Midas", "kind": "charm", "rarity": "legendary", "price": 12, "tags": ["kings", "score"], "desc": "Every King in your hand is worth -1.", "effects": [{"stat": "midas", "op": "set", "value": true}]},
+	"midas": {"name": "Midas", "kind": "charm", "rarity": "legendary", "price": 12, "tags": ["kings", "score"], "desc": "Every King in your hand is worth -1.", "effects": [{"on": "score_card", "if": "card_is_king", "do": "set_value", "value": -1, "priority": 100}]},
 	"oracle": {"name": "Oracle", "kind": "charm", "rarity": "legendary", "price": 12, "tags": ["vision"], "desc": "Peek at all of your cards at the start of every game.", "effects": [{"stat": "peeks", "op": "set", "value": 99}]},
 	"double_agent": {"name": "Double Agent", "kind": "charm", "rarity": "legendary", "price": 11, "tags": ["match", "defense"], "desc": "Matching an opponent's card never costs you a card.", "effects": [{"stat": "free_give", "op": "set", "value": true}]},
 }
